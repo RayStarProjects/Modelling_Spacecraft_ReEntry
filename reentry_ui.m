@@ -33,13 +33,21 @@ apollo7_params.CL    = 0.388486;     % Lift coefficient
 % The resulting error measures the fit to those same data.
 % NASA Apollo 7 Mission Report, figures 3-5(d) and 5.16-28
 % https://www.ibiblio.org/apollo/Documents/A07_MissionReport.pdf#page=66
-apollo7_params.bank_time = [0 160 180 240 250 265 275 ...
-    290 310 340 380 390 405 430 440 450 460 475 ...
-    485 500 540 565 590];
+apollo7_params.bank_time = [ ...
+    0   163 173 176 182 213 222 241 247 250 ...
+    255 271 276 281 286 295 304 321 334 341 ...
+    356 368 373 386 394 397 403 408 417 420 ...
+    426 430 443 453 459 465 478 489 492 495 ...
+    498 505 509 519 526 530 536 552 557 572 ...
+    581 592 597];
 
-apollo7_params.bank_angle = deg2rad([0 0 -55 -55 -25 ...
-    -58 -53 63 58 60 39 44 -39 -78 -78 78 73 ...
-    -97 -83 79 74 62 0]);
+apollo7_params.bank_angle = unwrap(deg2rad([ ...
+      0    0  -14  -33  -56  -54  -57  -54  -44  -50 ...
+    -42  -71  -71  -25   47   54   54   43   56   62 ...
+     46   60   65   50   56   35  -25  -30  -58  -55 ...
+    -69  -65  -86  -72   25   64   58   70   60  -40 ...
+    -68  -85  -82  -97 -180  100   83   73   62   72 ...
+     60   66   66]));
 
 apollo7_params.h0     = 121920;
 apollo7_params.v0     = 7877.98272;
@@ -942,6 +950,7 @@ function eval_lines = evaluate_apollo7(selected_params, h0, v0, gamma0, ...
     t_peak_sim = t_sim(peak_idx);
 
     time_error = abs(t_peak_sim - t_peak_actual);
+    time_percent_error = time_error/t_peak_actual*100;
 
     % Optional stochastic air-density runs for visual variation on calibration plots
     if sigma_P > 0
@@ -957,14 +966,15 @@ function eval_lines = evaluate_apollo7(selected_params, h0, v0, gamma0, ...
 
     eval_lines = {
         '=== Apollo 7 G-Load Calibration ==='
-        sprintf('Actual Peak G-Load:      %.3f g', peak_actual)
-        sprintf('Simulated Peak G-Load:   %.3f g', peak_sim)
-        sprintf('Peak Percentage Error:   %.2f %%', peak_error)
-        sprintf('Actual Time to Peak:     %.2f s', t_peak_actual)
-        sprintf('Simulated Time to Peak:  %.2f s', t_peak_sim)
-        sprintf('Time to Peak Error:      %.2f s', time_error)
-        sprintf('RMSE:                    %.4f g', RMSE)
-        sprintf('MAE:                     %.4f g', MAE)
+        sprintf('Actual Peak G-Load:            %.3f g', peak_actual)
+        sprintf('Simulated Peak G-Load:         %.3f g', peak_sim)
+        sprintf('Peak Percentage Error:         %.2f %%', peak_error)
+        sprintf('Actual Time to Peak:           %.2f s', t_peak_actual)
+        sprintf('Simulated Time to Peak:        %.2f s', t_peak_sim)
+        sprintf('Time to Peak Error:            %.2f s', time_error)
+        sprintf('Time to Peak Percentage Error: %.2f %%', time_percent_error)
+        sprintf('RMSE:                          %.4f g', RMSE)
+        sprintf('MAE:                           %.4f g', MAE)
     };
 
     if ~isempty(sim_eval)
