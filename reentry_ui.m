@@ -152,20 +152,20 @@ ctrl_panel = uipanel(main_grid, 'Title', 'Parameters & Controls');
 ctrl_panel.Layout.Row    = 2;
 ctrl_panel.Layout.Column = 2;
 
-ctrl_grid = uigridlayout(ctrl_panel, [32, 2]);
+ctrl_grid = uigridlayout(ctrl_panel, [41, 2]);
 ctrl_grid.ColumnWidth = {'1.8x', '1x'};
 ctrl_grid.RowSpacing  = 3;
 ctrl_grid.Padding     = [8 8 8 8];
 ctrl_grid.Scrollable  = 'on';
 ctrl_grid.RowHeight   = { ...
-    18, 28, ...                     % 1-2:   case selector
-    22, 22, 22, 22, ...             % 3-6:   checkboxes
-    22, ...                         % 7:     MC section header
-    18, 40, 18, 40, 18, 40, ...     % 8-13:  N_RUNS, sigma_P, sigma_g0
-    22, ...                         % 14:    vehicle/entry header
-    18, 40, 18, 40, 18, 40, 18, 40, ... % 15-22: h0, v0, gamma0, m
-    18, 40, 18, 40, 18, 40, 18, 40, ... % 23-30: S, CD, CL, sigma
-    32, 22};                        % 31-32: buttons, status
+    18, 28, ...                                   % 1-2:   case selector
+    22, 22, 22, 22, ...                           % 3-6:   checkboxes
+    22, ...                                       % 7:     MC section header
+    18, 40, 8, 18, 40, 8, 18, 40, ...             % 8-15:  N_RUNS, sigma_P, sigma_g0
+    22, ...                                       % 16:    vehicle/entry header
+    18, 40, 8, 18, 40, 8, 18, 40, 8, 18, 40, ...  % 17-27: h0, v0, gamma0, m
+    8, 18, 40, 8, 18, 40, 8, 18, 40, 8, 18, 40, ... % 28-39: S, CD, CL, sigma
+    32, 22};                                      % 40-41: buttons, status
 
 app.ctrl_grid        = ctrl_grid;
 app.base_row_heights = ctrl_grid.RowHeight;
@@ -204,7 +204,7 @@ app.chk_noiseg0.Layout.Row    = 5;
 app.chk_noiseg0.Layout.Column = [1 2];
 
 app.chk_auto = uicheckbox(ctrl_grid, ...
-    'Text', 'Auto-update on slider release', 'Value', true);
+    'Text', 'Auto-update on slider release', 'Value', false);
 app.chk_auto.Layout.Row    = 6;
 app.chk_auto.Layout.Column = [1 2];
 
@@ -217,7 +217,7 @@ lbl_mc.Layout.Column = [1 2];
     'Monte Carlo Runs (N)', [10, 500], N_RUNS, ...
     @(v) sprintf('%d', round(v)), fig);
 
-[app.sld_sigmaP, app.lbl_sigmaP, lbl_sigmaP_name] = make_slider(ctrl_grid, 10, ...
+[app.sld_sigmaP, app.lbl_sigmaP, lbl_sigmaP_name] = make_slider(ctrl_grid, 11, ...
     'Pressure Noise (sigma_P)', [0, 30], sigma_P * 100, ...
     @(v) sprintf('%.1f %%', v), fig);
 
@@ -225,63 +225,63 @@ sig_g0_init_deg = rad2deg(sigma_g0);
 if sig_g0_init_deg == 0
     sig_g0_init_deg = 0.15; % Matches comment default when checkbox is enabled
 end
-[app.sld_sigmag0, app.lbl_sigmag0, lbl_sigmag0_name] = make_slider(ctrl_grid, 12, ...
+[app.sld_sigmag0, app.lbl_sigmag0, lbl_sigmag0_name] = make_slider(ctrl_grid, 14, ...
     'Angle Noise (sigma_g0)', [0, 1], sig_g0_init_deg, ...
     @(v) sprintf('%.2f deg', v), fig);
 
 % Entry & vehicle parameter sliders
 lbl_veh = uilabel(ctrl_grid, 'Text', 'Entry & Vehicle Parameters', 'FontWeight', 'bold');
-lbl_veh.Layout.Row    = 14;
+lbl_veh.Layout.Row    = 16;
 lbl_veh.Layout.Column = [1 2];
 
-[app.sld_h0, app.lbl_h0, lbl_h0_name] = make_slider(ctrl_grid, 15, ...
+[app.sld_h0, app.lbl_h0, lbl_h0_name] = make_slider(ctrl_grid, 17, ...
     'Altitude (h0)', [80, 150], h0 / 1e3, ...
     @(v) sprintf('%.2f km', v), fig);
 
-[app.sld_v0, app.lbl_v0, lbl_v0_name] = make_slider(ctrl_grid, 17, ...
+[app.sld_v0, app.lbl_v0, lbl_v0_name] = make_slider(ctrl_grid, 20, ...
     'Velocity (v0)', [6000, 11500], v0, ...
     @(v) sprintf('%.1f m/s', v), fig);
 
-[app.sld_gamma0, app.lbl_gamma0, lbl_gamma0_name] = make_slider(ctrl_grid, 19, ...
+[app.sld_gamma0, app.lbl_gamma0, lbl_gamma0_name] = make_slider(ctrl_grid, 23, ...
     'Entry Angle (gamma0)', [-10, -0.5], rad2deg(gamma0), ...
     @(v) sprintf('%.3f deg', v), fig);
 
-[app.sld_m, app.lbl_m, lbl_m_name] = make_slider(ctrl_grid, 21, ...
+[app.sld_m, app.lbl_m, lbl_m_name] = make_slider(ctrl_grid, 26, ...
     'Mass (m)', [2000, 10000], selected_params.m, ...
     @(v) sprintf('%.1f kg', v), fig);
 
-[app.sld_S, app.lbl_S, lbl_S_name] = make_slider(ctrl_grid, 23, ...
+[app.sld_S, app.lbl_S, lbl_S_name] = make_slider(ctrl_grid, 29, ...
     'Area (S)', [5, 25], selected_params.S, ...
     @(v) sprintf('%.2f m^2', v), fig);
 
-[app.sld_CD, app.lbl_CD, lbl_CD_name] = make_slider(ctrl_grid, 25, ...
+[app.sld_CD, app.lbl_CD, lbl_CD_name] = make_slider(ctrl_grid, 32, ...
     'Drag Coeff (CD)', [0.5, 2.5], selected_params.CD, ...
     @(v) sprintf('%.4f', v), fig);
 
-[app.sld_CL, app.lbl_CL, lbl_CL_name] = make_slider(ctrl_grid, 27, ...
+[app.sld_CL, app.lbl_CL, lbl_CL_name] = make_slider(ctrl_grid, 35, ...
     'Lift Coeff (CL)', [0, 1], selected_params.CL, ...
     @(v) sprintf('%.4f', v), fig);
 
-[app.sld_sigma, app.lbl_sigma, lbl_sigma_name] = make_slider(ctrl_grid, 29, ...
+[app.sld_sigma, app.lbl_sigma, lbl_sigma_name] = make_slider(ctrl_grid, 38, ...
     'Bank Angle (sigma)', [-180, 180], rad2deg(selected_params.sigma), ...
     @(v) sprintf('%.1f deg', v), fig);
 
 % Register slider groups so cases can hide non-editable controls cleanly
-app.slider_map.N        = slider_entry(lbl_N_name,        app.lbl_N,        app.sld_N,        8);
-app.slider_map.sigma_P  = slider_entry(lbl_sigmaP_name,  app.lbl_sigmaP,  app.sld_sigmaP,  10);
-app.slider_map.sigma_g0 = slider_entry(lbl_sigmag0_name, app.lbl_sigmag0, app.sld_sigmag0, 12);
-app.slider_map.h0       = slider_entry(lbl_h0_name,       app.lbl_h0,       app.sld_h0,       15);
-app.slider_map.v0       = slider_entry(lbl_v0_name,       app.lbl_v0,       app.sld_v0,       17);
-app.slider_map.gamma0   = slider_entry(lbl_gamma0_name,   app.lbl_gamma0,   app.sld_gamma0,   19);
-app.slider_map.m        = slider_entry(lbl_m_name,        app.lbl_m,        app.sld_m,        21);
-app.slider_map.S        = slider_entry(lbl_S_name,        app.lbl_S,        app.sld_S,        23);
-app.slider_map.CD       = slider_entry(lbl_CD_name,       app.lbl_CD,       app.sld_CD,       25);
-app.slider_map.CL       = slider_entry(lbl_CL_name,       app.lbl_CL,       app.sld_CL,       27);
-app.slider_map.sigma    = slider_entry(lbl_sigma_name,    app.lbl_sigma,    app.sld_sigma,    29);
+app.slider_map.N        = slider_entry(lbl_N_name,        app.lbl_N,        app.sld_N,        8,  []);
+app.slider_map.sigma_P  = slider_entry(lbl_sigmaP_name,  app.lbl_sigmaP,  app.sld_sigmaP,  11, 10);
+app.slider_map.sigma_g0 = slider_entry(lbl_sigmag0_name, app.lbl_sigmag0, app.sld_sigmag0, 14, 13);
+app.slider_map.h0       = slider_entry(lbl_h0_name,       app.lbl_h0,       app.sld_h0,       17, []);
+app.slider_map.v0       = slider_entry(lbl_v0_name,       app.lbl_v0,       app.sld_v0,       20, 19);
+app.slider_map.gamma0   = slider_entry(lbl_gamma0_name,   app.lbl_gamma0,   app.sld_gamma0,   23, 22);
+app.slider_map.m        = slider_entry(lbl_m_name,        app.lbl_m,        app.sld_m,        26, 25);
+app.slider_map.S        = slider_entry(lbl_S_name,        app.lbl_S,        app.sld_S,        29, 28);
+app.slider_map.CD       = slider_entry(lbl_CD_name,       app.lbl_CD,       app.sld_CD,       32, 31);
+app.slider_map.CL       = slider_entry(lbl_CL_name,       app.lbl_CL,       app.sld_CL,       35, 34);
+app.slider_map.sigma    = slider_entry(lbl_sigma_name,    app.lbl_sigma,    app.sld_sigma,    38, 37);
 
 % Action buttons
 btn_grid = uigridlayout(ctrl_grid, [1, 2], 'Padding', [0 0 0 0]);
-btn_grid.Layout.Row    = 31;
+btn_grid.Layout.Row    = 40;
 btn_grid.Layout.Column = [1 2];
 btn_grid.ColumnWidth   = {'1x', '1x'};
 
@@ -293,7 +293,7 @@ app.btn_reset = uibutton(btn_grid, 'Text', 'Reset Defaults', ...
 % Status label
 app.lbl_status = uilabel(ctrl_grid, 'Text', 'Ready.', ...
     'HorizontalAlignment', 'center');
-app.lbl_status.Layout.Row    = 32;
+app.lbl_status.Layout.Row    = 41;
 app.lbl_status.Layout.Column = [1 2];
 
 % Store shared UI state on figure and run initial case
@@ -354,11 +354,12 @@ function [sld, lbl_val, lbl_name] = make_slider(parent, row, label_text, limits,
     sld.ValueChangedFcn   = @(src, ~) on_slider_changed(src, lbl_val, fmt_fcn, fig);
 end
 
-function entry = slider_entry(lbl_name, lbl_val, sld, start_row)
+function entry = slider_entry(lbl_name, lbl_val, sld, start_row, gap_row)
     entry.lbl_name = lbl_name;
     entry.lbl_val  = lbl_val;
     entry.sld      = sld;
     entry.rows     = [start_row, start_row + 1];
+    entry.gap_row  = gap_row;
 end
 
 function set_status(app, msg, state)
@@ -524,9 +525,15 @@ function app = update_control_visibility(app, case_cfg)
         if is_hidden
             heights{entry.rows(1)} = 0;
             heights{entry.rows(2)} = 0;
+            if ~isempty(entry.gap_row)
+                heights{entry.gap_row} = 0;
+            end
         else
             heights{entry.rows(1)} = 18;
             heights{entry.rows(2)} = 40;
+            if ~isempty(entry.gap_row)
+                heights{entry.gap_row} = app.base_row_heights{entry.gap_row};
+            end
         end
     end
 
