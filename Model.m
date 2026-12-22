@@ -273,19 +273,21 @@ if isequal(selected_params, apollo7_params)
         t_peak_sim = t_sim(peak_idx);
 
         time_error = abs(t_peak_sim - t_peak_actual);
+        time_percent_error = time_error/t_peak_actual*100;
 
         %% Display Calibration Results
 
         fprintf('\n=== Apollo 7 G-Load Calibration ===\n');
 
-        fprintf('Actual Peak G-Load:      %.3f g\n', peak_actual);
-        fprintf('Simulated Peak G-Load:   %.3f g\n', peak_sim);
-        fprintf('Peak Percentage Error:   %.2f %%\n', peak_error);
-        fprintf('Actual Time to Peak:     %.2f s\n', t_peak_actual);
-        fprintf('Simulated Time to Peak:  %.2f s\n', t_peak_sim);
-        fprintf('Time to Peak Error:      %.2f s\n', time_error);
-        fprintf('RMSE:                    %.4f g\n', RMSE);
-        fprintf('MAE:                     %.4f g\n', MAE);
+        fprintf('Actual Peak G-Load:            %.3f g\n', peak_actual);
+        fprintf('Simulated Peak G-Load:         %.3f g\n', peak_sim);
+        fprintf('Peak Percentage Error:         %.2f %%\n', peak_error);
+        fprintf('Actual Time to Peak:           %.2f s\n', t_peak_actual);
+        fprintf('Simulated Time to Peak:        %.2f s\n', t_peak_sim);
+        fprintf('Time to Peak Error:            %.2f s\n', time_error);
+        fprintf('Time to Peak Percentage Error: %.2f %%\n', time_percent_error)
+        fprintf('RMSE:                          %.4f g\n', RMSE);
+        fprintf('MAE:                           %.4f g\n', MAE);
 
         %% Plot Calibration Results
 
