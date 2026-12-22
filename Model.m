@@ -29,17 +29,27 @@ apollo7_params.m     = 5608.26;      % Entry mass [kg]
 apollo7_params.S     = 12.02;        % Reference area [m^2]
 apollo7_params.CD    = 1.27372;      % Drag coefficient
 apollo7_params.CL    = 0.388486;     % Lift coefficient
-% Approximate bank schedule fitted to the Apollo 7 g-load estimates.
-% The resulting error measures the fit to those same data.
-% NASA Apollo 7 Mission Report, figures 3-5(d) and 5.16-28
-% https://www.ibiblio.org/apollo/Documents/A07_MissionReport.pdf#page=66
-apollo7_params.bank_time = [0 160 180 240 250 265 275 ...
-    290 310 340 380 390 405 430 440 450 460 475 ...
-    485 500 540 565 590];
 
-apollo7_params.bank_angle = deg2rad([0 0 -55 -55 -25 ...
-    -58 -53 63 58 60 39 44 -39 -78 -78 78 73 ...
-    -97 -83 79 74 62 0]);
+% Apollo 7 bank angle profile
+% NASA Apollo 7 Mission Report, Figure 5.16-28
+% Approximate readings from actual roll curve
+% Time relative to entry at 259:53:26
+
+apollo7_params.bank_time = [ ...
+    0   163 173 176 182 213 222 241 247 250 ...
+    255 271 276 281 286 295 304 321 334 341 ...
+    356 368 373 386 394 397 403 408 417 420 ...
+    426 430 443 453 459 465 478 489 492 495 ...
+    498 505 509 519 526 530 536 552 557 572 ...
+    581 592 597];
+
+apollo7_params.bank_angle = unwrap(deg2rad([ ...
+      0    0  -14  -33  -56  -54  -57  -54  -44  -50 ...
+    -42  -71  -71  -25   47   54   54   43   56   62 ...
+     46   60   65   50   56   35  -25  -30  -58  -55 ...
+    -69  -65  -86  -72   25   64   58   70   60  -40 ...
+    -68  -85  -82  -97 -180  100   83   73   62   72 ...
+     60   66   66]));
 
 apollo7_params.h0     = 121920;
 apollo7_params.v0     = 7877.98272;
@@ -265,19 +275,21 @@ if isequal(selected_params, apollo7_params)
         t_peak_sim = t_sim(peak_idx);
 
         time_error = abs(t_peak_sim - t_peak_actual);
+        time_percent_error = time_error/t_peak_actual*100;
 
         %% Display Calibration Results
 
         fprintf('\n=== Apollo 7 G-Load Calibration ===\n');
 
-        fprintf('Actual Peak G-Load:      %.3f g\n', peak_actual);
-        fprintf('Simulated Peak G-Load:   %.3f g\n', peak_sim);
-        fprintf('Peak Percentage Error:   %.2f %%\n', peak_error);
-        fprintf('Actual Time to Peak:     %.2f s\n', t_peak_actual);
-        fprintf('Simulated Time to Peak:  %.2f s\n', t_peak_sim);
-        fprintf('Time to Peak Error:      %.2f s\n', time_error);
-        fprintf('RMSE:                    %.4f g\n', RMSE);
-        fprintf('MAE:                     %.4f g\n', MAE);
+        fprintf('Actual Peak G-Load:            %.3f g\n', peak_actual);
+        fprintf('Simulated Peak G-Load:         %.3f g\n', peak_sim);
+        fprintf('Peak Percentage Error:         %.2f %%\n', peak_error);
+        fprintf('Actual Time to Peak:           %.2f s\n', t_peak_actual);
+        fprintf('Simulated Time to Peak:        %.2f s\n', t_peak_sim);
+        fprintf('Time to Peak Error:            %.2f s\n', time_error);
+        fprintf('Time to Peak Percentage Error: %.2f %%\n', time_percent_error)
+        fprintf('RMSE:                          %.4f g\n', RMSE);
+        fprintf('MAE:                           %.4f g\n', MAE);
 
         %% Plot Calibration Results
 
