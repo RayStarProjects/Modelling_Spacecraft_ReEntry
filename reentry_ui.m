@@ -53,9 +53,29 @@ apollo7_params.h0     = 121920;
 apollo7_params.v0     = 7877.98272;
 apollo7_params.gamma0 = deg2rad(-2.072);
 
+%% STS-5 Parameters
+
+sts5_params = base_params;
+
+sts5_params.m = 203776 * 0.45359237; % Entry mass [kg]
+sts5_params.S = 249.91; % Reference area [m^2]
+
+sts5_params.h0 = 121920; % Initial altitude [m]
+sts5_params.v0 = 7500; % Estimated initial velocity [m/s]
+
+sts5_params.CD = 0.876; % Drag coefficient
+sts5_params.CL = 0.962; % Lift coefficient
+
+% Initial flight-path angle
+% Sourced from NASA's STS-5 trajectory data
+sts5_params.gamma0 = deg2rad(-1.2);
+
+% Modelling assumption: constant bank angle
+sts5_params.sigma = deg2rad(60);
+
 %% Select Validation Case
 
-selected_params = apollo7_params;  % Use base_params for the generic LEO case.
+selected_params = base_params;  % Use apollo7_params or sts5_params for other cases.
 
 h0     = selected_params.h0;
 v0     = selected_params.v0;
@@ -82,7 +102,7 @@ defaults.sigma_P  = sigma_P;
 defaults.sigma_g0 = sigma_g0;
 defaults.options  = options;
 
-cases = define_cases(base_params, apollo7_params);
+cases = define_cases(base_params, apollo7_params, sts5_params);
 
 init_idx = 1;
 for k = 1:numel(cases)
@@ -190,7 +210,7 @@ app.chk_surv = uicheckbox(ctrl_grid, ...
 app.chk_surv.Layout.Row    = 3;
 app.chk_surv.Layout.Column = [1 2];
 
-% Shown only for cases with show_stoch_toggle = true (e.g., Apollo 7)
+% Shown only for cases with show_stoch_toggle = true (e.g., Apollo 7, STS-5)
 app.chk_noiseP = uicheckbox(ctrl_grid, ...
     'Text', 'Enable stochastic air density (sigma_P)', 'Value', true, ...
     'ValueChangedFcn', @(~, ~) on_checkbox_noise_changed(fig));
@@ -247,11 +267,11 @@ lbl_veh.Layout.Column = [1 2];
     @(v) sprintf('%.3f deg', v), fig);
 
 [app.sld_m, app.lbl_m, lbl_m_name] = make_slider(ctrl_grid, 26, ...
-    'Mass (m)', [2000, 10000], selected_params.m, ...
+    'Mass (m)', cases(init_idx).m_limits, selected_params.m, ...
     @(v) sprintf('%.1f kg', v), fig);
 
 [app.sld_S, app.lbl_S, lbl_S_name] = make_slider(ctrl_grid, 29, ...
-    'Area (S)', [5, 25], selected_params.S, ...
+    'Area (S)', cases(init_idx).S_limits, selected_params.S, ...
     @(v) sprintf('%.2f m^2', v), fig);
 
 [app.sld_CD, app.lbl_CD, lbl_CD_name] = make_slider(ctrl_grid, 32, ...
@@ -314,18 +334,22 @@ load_case(fig, init_idx);
 
 %% Case Registry (Modular Entry Point for Additional Cases)
 
-function cases = define_cases(base_params, apollo7_params)
+function cases = define_cases(base_params, apollo7_params, sts5_params)
 % Returns selectable simulation cases. Append new structs here to add cases.
 
     cases = struct( ...
-        'id',                {'base', 'apollo7'}, ...
-        'label',             {'Base Model', 'Apollo 7'}, ...
-        'params',            {base_params, apollo7_params}, ...
-        'has_eval',          {false, true}, ...
-        'show_stoch_toggle', {false, true}, ...
-        'hidden_params',     {{}, {'sigma'}}, ...
-        'eval_tab_title',    {'', 'Apollo 7 Calibration'}, ...
-        'eval_func',         {[], @evaluate_apollo7} ...
+        'id',                {'base', 'apollo7', 'sts5'}, ...
+        'label',             {'Base Model', 'Apollo 7', 'STS-5'}, ...
+        'params',            {base_params, apollo7_params, sts5_params}, ...
+        'has_eval',          {false, true, true}, ...
+        'eval_mode',         {'none', 'nominal_cached', 'live_mc'}, ...
+        'show_stoch_toggle', {false, true, true}, ...
+        'hidden_params',     {{}, {'sigma'}, {}}, ...
+        'thermal_mode',      {'capsule', 'capsule', 'sts5_rcc'}, ...
+        'm_limits',          {[2000, 10000], [2000, 10000], [50000, 130000]}, ...
+        'S_limits',          {[5, 25], [5, 25], [150, 350]}, ...
+        'eval_tab_title',    {'', 'Apollo 7 Calibration', 'STS-5 Validation'}, ...
+        'eval_func',         {[], @evaluate_apollo7, @evaluate_sts5} ...
     );
 end
 
@@ -333,6 +357,30 @@ function lim = survival_limits()
 % Typical crew deceleration thresholds [g] for UI evaluation lines & banner.
     lim.sustained = 5;
     lim.emergency = 8;
+end
+
+function nasa = sts5_nasa_data()
+% Approximate STS-5 flight measurements from NASA-TM-88278 (Fig. 2)
+% and NASA N85-16979 (Fig. 19, RCC inner mould line).
+
+    nasa.t_NASA = [0 100 200 300 400 600 800 1000 1200 1400 1600];
+
+    nasa.h_NASA_ft = [400000 350000 295000 253000 242000 ...
+                      230000 210000 179000 139000 92000 42000];
+
+    nasa.v_NASA_fts = [24400 24500 24500 24200 23800 ...
+                       21600 18700 13600 7500 3200 1000];
+
+    % Convert to km and km/s
+    nasa.h_NASA_km  = nasa.h_NASA_ft * 0.3048 / 1000;
+    nasa.v_NASA_kms = nasa.v_NASA_fts * 0.3048 / 1000;
+
+    % Approximate RCC inner mould line (IML) flight measurements
+    nasa.t_temp_NASA = [150 200 250 300 350 850 900 950 1000 1050 1100];
+    nasa.T_NASA_F    = [650 1300 1800 2170 2350 2630 2630 2570 2490 2370 2220];
+
+    % Convert Fahrenheit to Celsius
+    nasa.T_NASA_C = (nasa.T_NASA_F - 32) * 5/9;
 end
 
 %% UI Helper & Callback Functions
@@ -352,6 +400,22 @@ function [sld, lbl_val, lbl_name] = make_slider(parent, row, label_text, limits,
     sld.Layout.Column     = [1 2];
     sld.ValueChangingFcn  = @(~, evt) set(lbl_val, 'Text', fmt_fcn(evt.Value));
     sld.ValueChangedFcn   = @(src, ~) on_slider_changed(src, lbl_val, fmt_fcn, fig);
+end
+
+function set_slider_limits_and_value(sld, new_limits, new_val)
+% Safely updates slider limits and value without out-of-range errors.
+    cur_limits = sld.Limits;
+    sld.Limits = [min(cur_limits(1), new_limits(1)), max(cur_limits(2), new_limits(2))];
+    sld.Value  = new_val;
+    sld.Limits = new_limits;
+end
+
+function place_legend(ax, handles, labels)
+% Places graph legend cleanly below the plot area so curves stay unobstructed.
+    lgd = legend(ax, handles, labels, ...
+        'Location', 'southoutside', ...
+        'Orientation', 'horizontal');
+    lgd.Box = 'off';
 end
 
 function entry = slider_entry(lbl_name, lbl_val, sld, start_row, gap_row)
@@ -446,7 +510,7 @@ function app = sync_controls_from_case(app, case_cfg)
     p = case_cfg.params;
     d = app.defaults;
 
-    % Stochastic air density is enabled automatically for both cases
+    % Stochastic air density is enabled automatically for all cases
     % (toggle checkbox is shown only where show_stoch_toggle = true).
     app.chk_noiseP.Value   = true;
     app.sld_sigmaP.Enable  = 'on';
@@ -476,10 +540,10 @@ function app = sync_controls_from_case(app, case_cfg)
     app.sld_gamma0.Value   = rad2deg(p.gamma0);
     app.lbl_gamma0.Text    = sprintf('%.3f deg', rad2deg(p.gamma0));
 
-    app.sld_m.Value        = p.m;
+    set_slider_limits_and_value(app.sld_m, case_cfg.m_limits, p.m);
     app.lbl_m.Text         = sprintf('%.1f kg', p.m);
 
-    app.sld_S.Value        = p.S;
+    set_slider_limits_and_value(app.sld_S, case_cfg.S_limits, p.S);
     app.lbl_S.Text         = sprintf('%.2f m^2', p.S);
 
     app.sld_CD.Value       = p.CD;
@@ -612,22 +676,29 @@ function run_simulation_and_update(fig)
         sim     = run_monte_carlo(selected_params, h0, v0, gamma0, ...
                                   N_RUNS, sigma_P, sigma_g0, ...
                                   app.defaults.tspan, app.defaults.options);
-        metrics = evaluate_metrics(sim, selected_params, N_RUNS);
+        metrics = evaluate_metrics(sim, selected_params, N_RUNS, case_cfg);
 
-        % Refresh evaluation tab on case change, N_RUNS, sigma_P, or toggle change
         if case_cfg.has_eval && ~isempty(case_cfg.eval_func)
-            eval_key = [app.case_idx, N_RUNS, sigma_P];
-            if ~isequal(eval_key, app.last_eval_key)
-                sim_for_eval = [];
-                if isequal(selected_params, case_cfg.params) && sigma_g0 == 0
-                    sim_for_eval = sim; % Reuse identical run instead of solving twice
+            if strcmp(case_cfg.eval_mode, 'nominal_cached')
+                % Refresh nominal evaluation tab on case change, N_RUNS, sigma_P, or toggle change
+                eval_key = [app.case_idx, N_RUNS, sigma_P];
+                if ~isequal(eval_key, app.last_eval_key)
+                    sim_for_eval = [];
+                    if isequal(selected_params, case_cfg.params) && sigma_g0 == 0
+                        sim_for_eval = sim; % Reuse identical run instead of solving twice
+                    end
+                    app.last_eval_lines = case_cfg.eval_func( ...
+                        case_cfg.params, case_cfg.params.h0, case_cfg.params.v0, ...
+                        case_cfg.params.gamma0, N_RUNS, sigma_P, ...
+                        app.defaults.tspan, app.defaults.options, app.tab_eval, ...
+                        sim_for_eval);
+                    app.last_eval_key = eval_key;
                 end
+            else
+                % Live Monte Carlo evaluation (e.g., STS-5)
                 app.last_eval_lines = case_cfg.eval_func( ...
-                    case_cfg.params, case_cfg.params.h0, case_cfg.params.v0, ...
-                    case_cfg.params.gamma0, N_RUNS, sigma_P, ...
-                    app.defaults.tspan, app.defaults.options, app.tab_eval, ...
-                    sim_for_eval);
-                app.last_eval_key = eval_key;
+                    sim, metrics, N_RUNS, sigma_P, sigma_g0, app.tab_eval);
+                app.last_eval_key = [];
             end
         else
             app.last_eval_lines = {};
@@ -654,7 +725,7 @@ function run_simulation_and_update(fig)
     fig.UserData = app;
 end
 
-%% Core Simulation, Metrics & Plotting (Unchanged Equations & Values)
+%% Core Simulation, Metrics & Plotting
 
 function sim = run_monte_carlo(selected_params, h0, v0, gamma0, ...
                                N_RUNS, sigma_P, sigma_g0, tspan, options)
@@ -705,14 +776,38 @@ function sim = run_monte_carlo(selected_params, h0, v0, gamma0, ...
     sim.P0_all     = P0_all;
 end
 
-function metrics = evaluate_metrics(sim, selected_params, N_RUNS)
+function metrics = evaluate_metrics(sim, selected_params, N_RUNS, case_cfg)
     %% Evaluate Temperature & G-Force Metrics
 
-    % Thermal protection & geometry parameters (Apollo/Orion-style blunt capsule)
-    Rn       = 2.5;          % Effective nose radius [m]
-    C_heat   = 1.7415e-4;    % Empirical convective heating constant [W*s^3 / (m^3.5 * kg^0.5)]
-    epsilon  = 0.85;         % Heat-shield surface emissivity [-]
-    sigma_SB = 5.670374e-8;  % Stefan-Boltzmann constant [W / (m^2 * K^4)]
+    use_sts5_thermal = strcmp(case_cfg.thermal_mode, 'sts5_rcc');
+
+    if use_sts5_thermal
+        % Thermal protection parameters NASA Values STS-5
+        Rn       = 1.341;        % Nose radius [m]
+        C_heat   = 1.74153e-4;   % Sutton-Graves constant for Earth
+        epsilon  = 0.85;         % Heat-shield surface emissivity
+        sigma_SB = 5.670374e-8;  % Stefan-Boltzmann constant [W/(m^2 * K^4)]
+
+        % Space shuttle material properties
+        rho_RCC = 1580;          % Material density [kg/m^3]
+        cp_RCC  = 712;           % Specific heat capacity [J/(kg*K)]
+        d_RCC   = 0.00635;       % NASA material thickness assumption [m]
+
+        % Heat capacity per meter squared of space shuttle surface material [J/(m^2*K)]
+        C_A = rho_RCC * cp_RCC * d_RCC;
+
+        T_initial = 275;         % NASA initial RCC temperature assumption [K]
+        T_max     = 1920;        % Max withstandable temperature stated by NASA [K]
+
+        thermal_options = odeset('RelTol', 1e-8, 'AbsTol', 1e-8, 'MaxStep', 1);
+    else
+        % Thermal protection & geometry parameters (Apollo/Orion-style blunt capsule)
+        Rn       = 2.5;          % Effective nose radius [m]
+        C_heat   = 1.7415e-4;    % Empirical convective heating constant [W*s^3 / (m^3.5 * kg^0.5)]
+        epsilon  = 0.85;         % Heat-shield surface emissivity [-]
+        sigma_SB = 5.670374e-8;  % Stefan-Boltzmann constant [W / (m^2 * K^4)]
+        T_max    = [];
+    end
 
     % Preallocate storage for time-series and summary peak metrics
     q_dot_all  = cell(N_RUNS, 1);
@@ -735,9 +830,30 @@ function metrics = evaluate_metrics(sim, selected_params, N_RUNS)
         % 1. G-load obtained from the fourth ODE
         g_load = sim.g_load_all{run};
 
-        % 2. Stagnation-point convective heat flux [W/m^2] & surface temperature [deg C]
-        q_dot    = C_heat * sqrt(rho / Rn) .* (v.^3);
-        T_wall_K = (q_dot / (epsilon * sigma_SB)).^(0.25);
+        % 2. Incoming heat flux: Sutton-Graves equation [W/m^2] & surface temp [deg C]
+        q_dot = C_heat * sqrt(rho / Rn) .* (v.^3);
+
+        if use_sts5_thermal
+            % Extract time points from running MC simulation
+            t = sim.t_all{run};
+
+            % Precompute PCHIP spline (mathematically identical to interp1(..., 'pchip'))
+            q_pp      = pchip(t, q_dot);
+            q_in_func = @(tq) ppval(q_pp, tq);
+
+            % Solve surface temperature ODE
+            [t_th, T_wall_K] = ode45(@(tq, T_s) surface_temperature_ode( ...
+                tq, T_s, q_in_func, epsilon, sigma_SB, C_A), ...
+                t, T_initial, thermal_options);
+
+            if numel(t_th) ~= numel(t)
+                T_wall_K = interp1(t_th, T_wall_K, t);
+            end
+        else
+            T_wall_K = (q_dot / (epsilon * sigma_SB)).^(0.25);
+        end
+
+        % Convert surface temperature from kelvin to celsius
         T_wall_C = T_wall_K - 273.15;
 
         % Store time-series profiles
@@ -757,14 +873,37 @@ function metrics = evaluate_metrics(sim, selected_params, N_RUNS)
     metrics.max_T_C    = max_T_C;
     metrics.max_q_dot  = max_q_dot;
     metrics.total_Q    = total_Q;
+
+    if use_sts5_thermal
+        metrics.T_max_K   = T_max;
+        metrics.T_limit_C = T_max - 273.15;
+    else
+        metrics.T_max_K   = [];
+        metrics.T_limit_C = [];
+    end
 end
 
 function plot_trajectories(app, sim, N_RUNS)
     %% Plot Stochastic Trajectory Spread
 
+    is_sts5 = strcmp(app.last_case_cfg.id, 'sts5');
+    if is_sts5
+        nasa = sts5_nasa_data();
+    end
+
     cla(app.ax_h); hold(app.ax_h, 'on');
+    h_mc_h = [];
     for run = 1:N_RUNS
-        plot(app.ax_h, sim.t_all{run}, sim.h_all{run}, 'Color', [0, 0.447, 0.741, 0.2]);
+        hl = plot(app.ax_h, sim.t_all{run}, sim.h_all{run}, 'Color', [0, 0.447, 0.741, 0.2]);
+        if run == 1
+            h_mc_h = hl;
+        end
+    end
+    if is_sts5
+        p1 = plot(app.ax_h, nasa.t_NASA, nasa.h_NASA_km, 'ko--', 'LineWidth', 1.5, 'MarkerSize', 5);
+        place_legend(app.ax_h, [h_mc_h, p1], {'Monte Carlo Runs', 'NASA STS-5 Flight Data'});
+    else
+        legend(app.ax_h, 'off');
     end
     hold(app.ax_h, 'off');
     ylabel(app.ax_h, 'Altitude (km)');
@@ -772,8 +911,18 @@ function plot_trajectories(app, sim, N_RUNS)
     grid(app.ax_h, 'on');
 
     cla(app.ax_v); hold(app.ax_v, 'on');
+    h_mc_v = [];
     for run = 1:N_RUNS
-        plot(app.ax_v, sim.t_all{run}, sim.v_all{run}, 'Color', [0.85, 0.325, 0.098, 0.2]);
+        hl = plot(app.ax_v, sim.t_all{run}, sim.v_all{run}, 'Color', [0.85, 0.325, 0.098, 0.2]);
+        if run == 1
+            h_mc_v = hl;
+        end
+    end
+    if is_sts5
+        p2 = plot(app.ax_v, nasa.t_NASA, nasa.v_NASA_kms, 'ks--', 'LineWidth', 1.5, 'MarkerSize', 5);
+        place_legend(app.ax_v, [h_mc_v, p2], {'Monte Carlo Runs', 'NASA STS-5 Flight Data'});
+    else
+        legend(app.ax_v, 'off');
     end
     hold(app.ax_v, 'off');
     ylabel(app.ax_v, 'Velocity (km/s)');
@@ -792,10 +941,11 @@ end
 function update_metrics_plots_and_banner(app)
     %% Plot G-Force & Surface Temperature Spread
 
-    sim    = app.last_sim;
-    m      = app.last_metrics;
-    N_RUNS = app.last_N_RUNS;
-    lim    = survival_limits();
+    sim     = app.last_sim;
+    m       = app.last_metrics;
+    N_RUNS  = app.last_N_RUNS;
+    lim     = survival_limits();
+    is_sts5 = strcmp(app.last_case_cfg.thermal_mode, 'sts5_rcc') && ~isempty(m.T_limit_C);
 
     cla(app.ax_g); hold(app.ax_g, 'on');
     h_mc = [];
@@ -816,11 +966,10 @@ function update_metrics_plots_and_banner(app)
             sprintf('Emergency Peak (~%g g)', lim.emergency), ...
             'Color', [0.85, 0.10, 0.10], 'LineWidth', 1.5, ...
             'LabelHorizontalAlignment', 'left');
-        legend(app.ax_g, [h_mc, h1, h2], ...
+        place_legend(app.ax_g, [h_mc, h1, h2], ...
             {'Monte Carlo Runs', ...
              sprintf('Sustained Limit (~%g g)', lim.sustained), ...
-             sprintf('Emergency Peak (~%g g)', lim.emergency)}, ...
-            'Location', 'best');
+             sprintf('Emergency Peak (~%g g)', lim.emergency)});
         ylim(app.ax_g, [0, max(max(m.max_g) * 1.15, lim.emergency * 1.2)]);
     else
         legend(app.ax_g, 'off');
@@ -832,8 +981,30 @@ function update_metrics_plots_and_banner(app)
     grid(app.ax_g, 'on');
 
     cla(app.ax_T); hold(app.ax_T, 'on');
+    h_mc_T = [];
     for run = 1:N_RUNS
-        plot(app.ax_T, sim.t_all{run}, m.T_wall_all{run}, 'Color', [0.635, 0.078, 0.184, 0.2]);
+        hl = plot(app.ax_T, sim.t_all{run}, m.T_wall_all{run}, 'Color', [0.635, 0.078, 0.184, 0.2]);
+        if run == 1
+            h_mc_T = hl;
+        end
+    end
+    if is_sts5
+        nasa = sts5_nasa_data();
+        p3 = plot(app.ax_T, nasa.t_temp_NASA, nasa.T_NASA_C, 'ko', 'LineWidth', 1.5, 'MarkerSize', 5);
+        h_lim = yline(app.ax_T, m.T_limit_C, '--', ...
+            sprintf('RCC Limit (%.1f °C)', m.T_limit_C), ...
+            'Color', [0.85, 0.10, 0.10], 'LineWidth', 1.5, ...
+            'LabelHorizontalAlignment', 'left');
+        place_legend(app.ax_T, [h_mc_T, p3, h_lim], ...
+            {'Monte Carlo Runs', ...
+             'NASA STS-5 RCC IML Measurements', ...
+             sprintf('RCC Temp Limit (%.1f °C)', m.T_limit_C)});
+        t_min_all = min(0, min(cellfun(@min, m.T_wall_all)));
+        t_max_all = max([max(m.max_T_C), max(nasa.T_NASA_C), m.T_limit_C]) * 1.08;
+        ylim(app.ax_T, [t_min_all, t_max_all]);
+    else
+        legend(app.ax_T, 'off');
+        ylim(app.ax_T, 'auto');
     end
     hold(app.ax_T, 'off');
     xlabel(app.ax_T, 'Time (s)');
@@ -1035,12 +1206,11 @@ function eval_lines = evaluate_apollo7(selected_params, h0, v0, gamma0, ...
     ylabel(ax1, 'G-Load (g)');
     title(ax1, 'Nominal model vs Apollo 7 G-Load');
     if ~isempty(h_mc)
-        legend(ax1, [h_nom, h_mc, h_act], ...
-            {'Simulated (Nominal)', 'Stochastic Air Density', 'NASA Flight Estimates'}, ...
-            'Location', 'best');
+        place_legend(ax1, [h_nom, h_mc, h_act], ...
+            {'Simulated (Nominal)', 'Stochastic Air Density', 'NASA Flight Estimates'});
     else
-        legend(ax1, [h_nom, h_act], ...
-            {'Simulated', 'NASA Flight Estimates'}, 'Location', 'best');
+        place_legend(ax1, [h_nom, h_act], ...
+            {'Simulated', 'NASA Flight Estimates'});
     end
     grid(ax1, 'on');
 
@@ -1066,6 +1236,187 @@ function eval_lines = evaluate_apollo7(selected_params, h0, v0, gamma0, ...
     title(ax2, sprintf('G-Load Error | RMSE = %.3f g | MAE = %.3f g', ...
         RMSE, MAE));
     grid(ax2, 'on');
+end
+
+function eval_lines = evaluate_sts5(sim, metrics, N_RUNS, sigma_P, sigma_g0, tab_eval)
+    %% STS-5 - Trajectory and Temperature Validation
+    delete(tab_eval.Children);
+
+    nasa = sts5_nasa_data();
+
+    % --- Trajectory Error Analysis ---
+    valid_traj = nasa.t_NASA <= min(sim.t_end);
+    t_compare  = nasa.t_NASA(valid_traj);
+    h_compare  = nasa.h_NASA_km(valid_traj);
+    v_compare  = nasa.v_NASA_kms(valid_traj);
+
+    has_traj_overlap = ~isempty(t_compare);
+    rmse_h = NaN(N_RUNS, 1);
+    rmse_v = NaN(N_RUNS, 1);
+
+    if has_traj_overlap
+        for run = 1:N_RUNS
+            % Interpolate predicted values at NASA timesteps
+            h_pred = interp1(sim.t_all{run}, sim.h_all{run}, t_compare, 'linear');
+            v_pred = interp1(sim.t_all{run}, sim.v_all{run}, t_compare, 'linear');
+
+            % Calculate altitude and velocity RMSE
+            rmse_h(run) = sqrt(mean((h_pred - h_compare).^2));
+            rmse_v(run) = sqrt(mean((v_pred - v_compare).^2));
+        end
+    end
+
+    % --- Temperature Error Analysis ---
+    valid_temp  = nasa.t_temp_NASA <= min(sim.t_end);
+    t_compare_T = nasa.t_temp_NASA(valid_temp);
+    T_compare   = nasa.T_NASA_C(valid_temp);
+
+    has_temp_overlap = ~isempty(t_compare_T);
+    rmse_T      = NaN(N_RUNS, 1);
+    peak_T      = zeros(N_RUNS, 1);
+    peak_T_time = zeros(N_RUNS, 1);
+
+    for run = 1:N_RUNS
+        if has_temp_overlap
+            % Interpolate predicted temp values at NASA timesteps
+            T_pred = interp1(sim.t_all{run}, metrics.T_wall_all{run}, t_compare_T, 'linear');
+
+            % Calculate temp RMSE
+            rmse_T(run) = sqrt(mean((T_pred - T_compare).^2));
+        end
+
+        % Find max temp and time of occurrence
+        [peak_T(run), idx] = max(metrics.T_wall_all{run});
+        peak_T_time(run)   = sim.t_all{run}(idx);
+    end
+
+    % Max measured NASA temp
+    peak_T_NASA = max(nasa.T_NASA_C);
+
+    % Difference in max temp between our model and NASA
+    peak_T_error = mean(peak_T) - peak_T_NASA;
+
+    % Convert RCC temp limit from K to C
+    T_limit_C = metrics.T_limit_C;
+
+    % Count num of simulations with temp > limit
+    N_exceed = sum(peak_T > T_limit_C);
+
+    % Percentage of simulations where temp > limit
+    percent_exceed = 100 * N_exceed / N_RUNS;
+
+    %% Build Validation Results Text
+
+    if has_traj_overlap
+        traj_h_line = sprintf('Altitude RMSE: %.3f +/- %.3f km', mean(rmse_h), std(rmse_h));
+        traj_v_line = sprintf('Velocity RMSE: %.3f +/- %.3f km/s', mean(rmse_v), std(rmse_v));
+        h_title_str = sprintf('STS-5 Altitude vs NASA | RMSE = %.3f +/- %.3f km', mean(rmse_h), std(rmse_h));
+        v_title_str = sprintf('STS-5 Velocity vs NASA | RMSE = %.3f +/- %.3f km/s', mean(rmse_v), std(rmse_v));
+    else
+        traj_h_line = 'Altitude RMSE: N/A (runs ended before first NASA timestamp)';
+        traj_v_line = 'Velocity RMSE: N/A (runs ended before first NASA timestamp)';
+        h_title_str = 'STS-5 Altitude vs NASA | RMSE = N/A';
+        v_title_str = 'STS-5 Velocity vs NASA | RMSE = N/A';
+    end
+
+    if has_temp_overlap
+        temp_rmse_line = sprintf('Temperature RMSE: %.3f +/- %.3f C', mean(rmse_T), std(rmse_T));
+        T_title_str = sprintf('STS-5 RCC Temp vs NASA | RMSE = %.3f +/- %.3f °C | Exceeding Limit: %d/%d (%.2f%%)', ...
+                              mean(rmse_T), std(rmse_T), N_exceed, N_RUNS, percent_exceed);
+    else
+        temp_rmse_line = 'Temperature RMSE: N/A (runs ended before first NASA temp timestamp)';
+        T_title_str = sprintf('STS-5 RCC Temp vs NASA | RMSE = N/A | Exceeding Limit: %d/%d (%.2f%%)', ...
+                              N_exceed, N_RUNS, percent_exceed);
+    end
+
+    eval_lines = {
+        '=== STS-5 Model Trajectory Validation ==='
+        traj_h_line
+        traj_v_line
+        ''
+        '=== STS-5 Temperature Validation ==='
+        temp_rmse_line
+        sprintf('Mean predicted peak temperature: %.3f C', mean(peak_T))
+        sprintf('Measured NASA peak temperature: %.3f C', peak_T_NASA)
+        sprintf('Peak temperature difference: %.3f C', peak_T_error)
+        sprintf('Mean time of predicted peak: %.3f s', mean(peak_T_time))
+        sprintf('RCC temperature limit: %.2f C', T_limit_C)
+        sprintf('Simulations exceeding temperature limit: %d/%d', N_exceed, N_RUNS)
+        sprintf('Percentage exceeding temperature limit: %.2f%%', percent_exceed)
+    };
+
+    %% Plot Validation Results
+
+    eval_grid = uigridlayout(tab_eval, [4, 1]);
+    eval_grid.RowHeight = {20, '1x', '1x', '1x'};
+
+    if sigma_P > 0 || sigma_g0 > 0
+        subtitle_txt = 'STS-5 Monte Carlo simulation vs NASA flight data (reflects current slider & noise settings).';
+    else
+        subtitle_txt = 'STS-5 deterministic simulation vs NASA flight data (reflects current slider settings).';
+    end
+
+    uilabel(eval_grid, 'Text', subtitle_txt, ...
+        'FontAngle', 'italic', 'HorizontalAlignment', 'center');
+
+    ax1 = uiaxes(eval_grid);
+    hold(ax1, 'on');
+    h_mc1 = [];
+    for run = 1:N_RUNS
+        hl = plot(ax1, sim.t_all{run}, sim.h_all{run}, 'Color', [0, 0.447, 0.741, 0.2]);
+        if run == 1
+            h_mc1 = hl;
+        end
+    end
+    p1 = plot(ax1, nasa.t_NASA, nasa.h_NASA_km, 'ko--', 'LineWidth', 1.5, 'MarkerSize', 5);
+    hold(ax1, 'off');
+    ylabel(ax1, 'Altitude (km)');
+    title(ax1, h_title_str);
+    place_legend(ax1, [h_mc1, p1], {'Simulated Runs', 'NASA STS-5 Flight Data'});
+    grid(ax1, 'on');
+
+    ax2 = uiaxes(eval_grid);
+    hold(ax2, 'on');
+    h_mc2 = [];
+    for run = 1:N_RUNS
+        hl = plot(ax2, sim.t_all{run}, sim.v_all{run}, 'Color', [0.85, 0.325, 0.098, 0.2]);
+        if run == 1
+            h_mc2 = hl;
+        end
+    end
+    p2 = plot(ax2, nasa.t_NASA, nasa.v_NASA_kms, 'ks--', 'LineWidth', 1.5, 'MarkerSize', 5);
+    hold(ax2, 'off');
+    ylabel(ax2, 'Velocity (km/s)');
+    title(ax2, v_title_str);
+    place_legend(ax2, [h_mc2, p2], {'Simulated Runs', 'NASA STS-5 Flight Data'});
+    grid(ax2, 'on');
+
+    ax3 = uiaxes(eval_grid);
+    hold(ax3, 'on');
+    h_mc3 = [];
+    for run = 1:N_RUNS
+        hl = plot(ax3, sim.t_all{run}, metrics.T_wall_all{run}, 'Color', [0.635, 0.078, 0.184, 0.2]);
+        if run == 1
+            h_mc3 = hl;
+        end
+    end
+    p3 = plot(ax3, nasa.t_temp_NASA, nasa.T_NASA_C, 'ko', 'LineWidth', 1.5, 'MarkerSize', 5);
+    h_lim = yline(ax3, T_limit_C, '--', ...
+        sprintf('RCC Limit (%.1f °C)', T_limit_C), ...
+        'Color', [0.85, 0.10, 0.10], 'LineWidth', 1.5, ...
+        'LabelHorizontalAlignment', 'left');
+    hold(ax3, 'off');
+    xlabel(ax3, 'Time (s)');
+    ylabel(ax3, 'Surface Temp (°C)');
+    title(ax3, T_title_str);
+    place_legend(ax3, [h_mc3, p3, h_lim], ...
+        {'Simulated Runs', ...
+         'NASA STS-5 RCC IML Measurements', ...
+         sprintf('RCC Temp Limit (%.1f °C)', T_limit_C)});
+    t_min_all = min(0, min(cellfun(@min, metrics.T_wall_all)));
+    t_max_all = max([max(peak_T), peak_T_NASA, T_limit_C]) * 1.08;
+    ylim(ax3, [t_min_all, t_max_all]);
+    grid(ax3, 'on');
 end
 
 %% Functions
@@ -1137,4 +1488,19 @@ function [value, isterminal, direction] = altitude_event(~, y, h_stop)
     value      = y(1) - h_stop;
     isterminal = 1;
     direction  = -1;
+end
+
+%% Shuttle RCC temp function
+
+function dT_dt = surface_temperature_ode(t, T_s, q_in_func, epsilon, sigma_SB, C_A)
+
+    % Incoming heat flux (Sutton-Graves)
+    q_in = q_in_func(t);
+
+    % Outgoing heat flux (Stefan-Boltzmann)
+    q_out = epsilon * sigma_SB * T_s^4;
+
+    % Rate of change of surface temperature
+    dT_dt = (q_in - q_out) / C_A;
+
 end
