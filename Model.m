@@ -254,14 +254,13 @@ if isequal(selected_params, apollo7_params)
         MAE  = mean(abs(g_error));
 
         % Peak g-load comparison
-        peak_actual = 3.33;
-
+        peak_actual = 3.33; % (Data taken from NASA's analysis)
         [peak_sim, peak_idx] = max(g_sim);
 
         peak_error = abs(peak_sim - peak_actual) / peak_actual * 100;
 
         % Time to peak comparison
-        t_peak_actual = 463;
+        t_peak_actual = 463; % (Hardcoded data taken from NASA's analysis)
         t_peak_sim = t_sim(peak_idx);
 
         time_error = abs(t_peak_sim - t_peak_actual);
