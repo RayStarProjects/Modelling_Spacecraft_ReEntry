@@ -69,8 +69,8 @@ sts5_params.sigma = deg2rad(60);
 
 %% Select Validation Case
 
-selected_params = apollo7_params; % Use base_params for the generic LEO case.
-% selected_params = sts5_params;
+%selected_params = apollo7_params; % Use base_params for the generic LEO case.
+ selected_params = sts5_params;
 
 % Check if sts-5 is selected - required for temperature modelling
 is_sts5 = isequal(selected_params, sts5_params);
