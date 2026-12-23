@@ -61,7 +61,7 @@ sts5_params.m = 203776 * 0.45359237; % Entry mass [kg]
 sts5_params.S = 249.91; % Reference area [m^2]
 
 sts5_params.h0 = 121920; % Initial altitude [m]
-sts5_params.v0 = 7500; % Estimated initial velocity [m/s]
+sts5_params.v0 = 7437.1; % Initial velocity [m/s]
 
 sts5_params.CD = 0.876; % Drag coefficient
 sts5_params.CL = 0.962; % Lift coefficient
@@ -695,10 +695,24 @@ function run_simulation_and_update(fig)
                     app.last_eval_key = eval_key;
                 end
             else
-                % Live Monte Carlo evaluation (e.g., STS-5)
-                app.last_eval_lines = case_cfg.eval_func( ...
-                    sim, metrics, N_RUNS, sigma_P, sigma_g0, app.tab_eval);
-                app.last_eval_key = [];
+                % Cached nominal Monte Carlo evaluation (e.g., STS-5)
+                eval_key = [app.case_idx, N_RUNS, sigma_P];
+                if ~isequal(eval_key, app.last_eval_key)
+                    if isequal(selected_params, case_cfg.params) && sigma_g0 == 0
+                        sim_for_eval     = sim; % Reuse identical run instead of solving twice
+                        metrics_for_eval = metrics;
+                    else
+                        sim_for_eval = run_monte_carlo(case_cfg.params, ...
+                            case_cfg.params.h0, case_cfg.params.v0, ...
+                            case_cfg.params.gamma0, N_RUNS, sigma_P, 0, ...
+                            app.defaults.tspan, app.defaults.options);
+                        metrics_for_eval = evaluate_metrics(sim_for_eval, ...
+                            case_cfg.params, N_RUNS, case_cfg);
+                    end
+                    app.last_eval_lines = case_cfg.eval_func( ...
+                        sim_for_eval, metrics_for_eval, N_RUNS, sigma_P, 0, app.tab_eval);
+                    app.last_eval_key = eval_key;
+                end
             end
         else
             app.last_eval_lines = {};
@@ -1163,6 +1177,8 @@ function eval_lines = evaluate_apollo7(selected_params, h0, v0, gamma0, ...
                     N_RUNS, sigma_P * 100)
             sprintf('Nominal Model Peak G-Load Spread: Mean = %.3f g | Range = [%.3f, %.3f] g', ...
                     mean(mc_peaks), min(mc_peaks), max(mc_peaks))
+            sprintf('95%% CI of Mean Peak G-Load: [%.3f, %.3f] g', ...
+                    confidence_interval_95(mc_peaks))
         }];
     else
         eval_lines = [eval_lines; {
@@ -1308,8 +1324,8 @@ function eval_lines = evaluate_sts5(sim, metrics, N_RUNS, sigma_P, sigma_g0, tab
     %% Build Validation Results Text
 
     if has_traj_overlap
-        traj_h_line = sprintf('Altitude RMSE: %.3f +/- %.3f km', mean(rmse_h), std(rmse_h));
-        traj_v_line = sprintf('Velocity RMSE: %.3f +/- %.3f km/s', mean(rmse_v), std(rmse_v));
+        traj_h_line = sprintf('Altitude RMSE: %.3f +/- %.3f km | 95%% CI [%.3f, %.3f]', mean(rmse_h), std(rmse_h), confidence_interval_95(rmse_h));
+        traj_v_line = sprintf('Velocity RMSE: %.3f +/- %.3f km/s | 95%% CI [%.3f, %.3f]', mean(rmse_v), std(rmse_v), confidence_interval_95(rmse_v));
         h_title_str = sprintf('STS-5 Altitude vs NASA | RMSE = %.3f +/- %.3f km', mean(rmse_h), std(rmse_h));
         v_title_str = sprintf('STS-5 Velocity vs NASA | RMSE = %.3f +/- %.3f km/s', mean(rmse_v), std(rmse_v));
     else
@@ -1320,7 +1336,7 @@ function eval_lines = evaluate_sts5(sim, metrics, N_RUNS, sigma_P, sigma_g0, tab
     end
 
     if has_temp_overlap
-        temp_rmse_line = sprintf('Temperature RMSE: %.3f +/- %.3f C', mean(rmse_T), std(rmse_T));
+        temp_rmse_line = sprintf('Temperature RMSE: %.3f +/- %.3f C | 95%% CI [%.3f, %.3f]', mean(rmse_T), std(rmse_T), confidence_interval_95(rmse_T));
         T_title_str = sprintf('STS-5 RCC Temp vs NASA | RMSE = %.3f +/- %.3f °C | Exceeding Limit: %d/%d (%.2f%%)', ...
                               mean(rmse_T), std(rmse_T), N_exceed, N_RUNS, percent_exceed);
     else
@@ -1337,9 +1353,11 @@ function eval_lines = evaluate_sts5(sim, metrics, N_RUNS, sigma_P, sigma_g0, tab
         '=== STS-5 Temperature Validation ==='
         temp_rmse_line
         sprintf('Mean predicted peak temperature: %.3f C', mean(peak_T))
+        sprintf('95%% CI of mean predicted peak temperature: [%.3f, %.3f] C', confidence_interval_95(peak_T))
         sprintf('Measured NASA peak temperature: %.3f C', peak_T_NASA)
         sprintf('Peak temperature difference: %.3f C', peak_T_error)
         sprintf('Mean time of predicted peak: %.3f s', mean(peak_T_time))
+        sprintf('95%% CI of mean time of predicted peak: [%.3f, %.3f] s', confidence_interval_95(peak_T_time))
         sprintf('RCC temperature limit: %.2f C', T_limit_C)
         sprintf('Simulations exceeding temperature limit: %d/%d', N_exceed, N_RUNS)
         sprintf('Percentage exceeding temperature limit: %.2f%%', percent_exceed)
@@ -1351,9 +1369,9 @@ function eval_lines = evaluate_sts5(sim, metrics, N_RUNS, sigma_P, sigma_g0, tab
     eval_grid.RowHeight = {20, '1x', '1x', '1x'};
 
     if sigma_P > 0 || sigma_g0 > 0
-        subtitle_txt = 'STS-5 Monte Carlo simulation vs NASA flight data (reflects current slider & noise settings).';
+        subtitle_txt = 'Nominal STS-5 model + stochastic air density vs NASA flight data — use "G-Force & Temp" or "Trajectories" for parameter edits.';
     else
-        subtitle_txt = 'STS-5 deterministic simulation vs NASA flight data (reflects current slider settings).';
+        subtitle_txt = 'Nominal (deterministic) STS-5 model vs NASA flight data — use "G-Force & Temp" or "Trajectories" for parameter edits.';
     end
 
     uilabel(eval_grid, 'Text', subtitle_txt, ...
@@ -1435,6 +1453,13 @@ function y0 = initial_state(params, h0, v0, gamma0_stoch)
 
     % Initial state vector
     y0 = [h0; v0; gamma0_stoch; g_load0];
+end
+
+function ci = confidence_interval_95(x)
+    n      = numel(x);
+    b      = betaincinv(0.05, (n - 1) / 2, 0.5);
+    t_crit = sqrt((n - 1) * (1 - b) / b);
+    ci     = mean(x) + [-1, 1] * t_crit * std(x) / sqrt(n);
 end
 
 function dydt = reentry_odes_stoch(t, y, p)
