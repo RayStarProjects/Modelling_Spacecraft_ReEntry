@@ -144,6 +144,7 @@ app.tab_eval    = uitab(app.tg, 'Title', 'Calibration');
 app.tab_metrics = uitab(app.tg, 'Title', 'G-Force & Temp');
 app.tab_traj    = uitab(app.tg, 'Title', 'Trajectories');
 app.tab_results = uitab(app.tg, 'Title', 'Results');
+app.tab_compare = uitab(app.tg, 'Title', 'Run Comparison');
 
 % G-Force & Temperature tab (includes human survival banner)
 met_grid = uigridlayout(app.tab_metrics, [3, 1]);
@@ -167,6 +168,80 @@ res_grid = uigridlayout(app.tab_results, [1, 1]);
 app.txt_results = uitextarea(res_grid, 'Editable', 'off', ...
     'FontName', 'Courier New', 'FontSize', 12);
 
+% Run Comparison & Sensitivity tab
+cmp_grid = uigridlayout(app.tab_compare, [5, 1]);
+cmp_grid.RowHeight  = {34, 44, '1.25x', '1x', 36};
+cmp_grid.RowSpacing = 6;
+cmp_grid.Padding    = [8 8 8 8];
+
+cmp_ctrl = uigridlayout(cmp_grid, [1, 6]);
+cmp_ctrl.ColumnWidth   = {82, '1x', 118, 140, 88, 82};
+cmp_ctrl.Padding       = [0 0 0 0];
+cmp_ctrl.ColumnSpacing = 6;
+
+lbl_base = uilabel(cmp_ctrl, 'Text', 'Baseline Run:', ...
+    'FontWeight', 'bold', 'HorizontalAlignment', 'right');
+lbl_base.Layout.Column = 1;
+
+app.dd_baseline = uidropdown(cmp_ctrl, ...
+    'Items',     {'(No runs yet)'}, ...
+    'ItemsData', {''}, ...
+    'Value',     '', ...
+    'Enable',    'off', ...
+    'ValueChangedFcn', @(src, ~) on_baseline_changed(src, fig));
+
+app.btn_sweep = uibutton(cmp_ctrl, 'Text', 'Run ±10% Sweep', ...
+    'ButtonPushedFcn', @(~, ~) on_run_sweep_clicked(fig));
+
+app.btn_set_base = uibutton(cmp_ctrl, 'Text', 'Set Latest as Baseline', ...
+    'Enable', 'off', ...
+    'ButtonPushedFcn', @(~, ~) on_set_baseline_clicked(fig));
+
+app.btn_clear_hist = uibutton(cmp_ctrl, 'Text', 'Clear History', ...
+    'ButtonPushedFcn', @(~, ~) on_clear_history_clicked(fig));
+
+app.btn_export_csv = uibutton(cmp_ctrl, 'Text', 'Export CSV', ...
+    'Enable', 'off', ...
+    'ButtonPushedFcn', @(~, ~) on_export_csv_clicked(fig));
+
+app.lbl_cmp_summary = uilabel(cmp_grid, ...
+    'Text', 'Run a simulation to start saving comparison data.', ...
+    'HorizontalAlignment', 'center', ...
+    'FontWeight', 'bold', ...
+    'WordWrap', 'on', ...
+    'BackgroundColor', [0.92, 0.94, 0.96], ...
+    'FontColor', [0.15, 0.20, 0.25]);
+
+pnl_cmp = uipanel(cmp_grid, 'Title', 'Comparative Run History (All Runs vs. Selected Baseline)');
+pnl_cmp_grid = uigridlayout(pnl_cmp, [1, 1], 'Padding', [4 4 4 4]);
+app.tbl_compare = uitable(pnl_cmp_grid, ...
+    'ColumnName', {'Run', 'Case', 'Changed vs. Baseline', 'Noise (sP / sg0)', ...
+                   'Peak g (Mean)', 'Δg (%)', 'Peak T [C]', 'ΔT C (%)', 'ΔT K (%)', ...
+                   'Peak qdot (W/cm^2)', 'Total Q (MJ/m^2)', 'ΔQ (%)', ...
+                   't_end (s)', '10 km Cutoff'}, ...
+    'ColumnWidth', {46, 82, 168, 102, 92, 68, 86, 72, 68, 112, 102, 66, 68, 102}, ...
+    'ColumnSortable', false, ...
+    'RowName', {}, ...
+    'Data', cell(0, 14));
+
+pnl_sig = uipanel(cmp_grid, 'Title', 'Automatic Parameter Significance Ranking (Single-Parameter Runs vs. Baseline)');
+pnl_sig_grid = uigridlayout(pnl_sig, [1, 1], 'Padding', [4 4 4 4]);
+app.tbl_sig = uitable(pnl_sig_grid, ...
+    'ColumnName', {'Rank', 'Parameter', 'Runs', 'Input Range', ...
+                   'Max |Δg| (%)', 'Max |ΔT C| (%)', 'Max |ΔT K| (%)', 'Max |ΔQ| (%)', ...
+                   '|S_g|', '|S_T|', 'Score |S|', 'Rating', 'Cutoff'}, ...
+    'ColumnWidth', {44, 142, 46, 128, 86, 90, 86, 84, 62, 62, 68, 76, 88}, ...
+    'ColumnSortable', false, ...
+    'RowName', {}, ...
+    'Data', cell(0, 13));
+
+app.lbl_cmp_note = uilabel(cmp_grid, ...
+    'Text', '', ...
+    'FontAngle', 'italic', ...
+    'FontSize', 11, ...
+    'WordWrap', 'on', ...
+    'HorizontalAlignment', 'left');
+
 % --- Right Column: Controls Panel ---
 ctrl_panel = uipanel(main_grid, 'Title', 'Parameters & Controls');
 ctrl_panel.Layout.Row    = 2;
@@ -178,14 +253,14 @@ ctrl_grid.RowSpacing  = 3;
 ctrl_grid.Padding     = [8 8 8 8];
 ctrl_grid.Scrollable  = 'on';
 ctrl_grid.RowHeight   = { ...
-    18, 28, ...                                   % 1-2:   case selector
-    22, 22, 22, 22, ...                           % 3-6:   checkboxes
-    22, ...                                       % 7:     MC section header
-    18, 40, 8, 18, 40, 8, 18, 40, ...             % 8-15:  N_RUNS, sigma_P, sigma_g0
-    22, ...                                       % 16:    vehicle/entry header
-    18, 40, 8, 18, 40, 8, 18, 40, 8, 18, 40, ...  % 17-27: h0, v0, gamma0, m
-    8, 18, 40, 8, 18, 40, 8, 18, 40, 8, 18, 40, ... % 28-39: S, CD, CL, sigma
-    32, 22};                                      % 40-41: buttons, status
+    18, 28, ...                                      % 1-2:   case selector
+    22, 22, 22, 22, ...                              % 3-6:   checkboxes
+    22, ...                                          % 7:     MC section header
+    18, 40, 8, 18, 40, 8, 18, 40, ...                % 8-15:  N_RUNS, sigma_P, sigma_g0
+    22, ...                                          % 16:    vehicle/entry header
+    18, 40, 8, 18, 40, 8, 18, 40, 8, 18, 40, ...     % 17-27: h0, v0, gamma0, m
+    8, 18, 40, 8, 18, 40, 8, 18, 40, 8, 18, 40, ...  % 28-39: S, CD, CL, sigma
+    32, 22};                                         % 40-41: buttons, status
 
 app.ctrl_grid        = ctrl_grid;
 app.base_row_heights = ctrl_grid.RowHeight;
@@ -329,6 +404,11 @@ app.last_sigma_P    = sigma_P;
 app.last_sigma_g0   = sigma_g0;
 app.last_case_cfg   = cases(init_idx);
 
+% Persistent run history for the current UI session
+app.run_history     = struct([]);
+app.next_run_id     = 1;
+app.baseline_run_id = [];
+
 fig.UserData = app;
 load_case(fig, init_idx);
 
@@ -435,6 +515,9 @@ function set_status(app, msg, state)
         case 'running'
             app.lbl_status_top.BackgroundColor = [1.00, 0.94, 0.80];
             app.lbl_status_top.FontColor       = [0.45, 0.28, 0.00];
+        case 'warning'
+            app.lbl_status_top.BackgroundColor = [1.00, 0.94, 0.80];
+            app.lbl_status_top.FontColor       = [0.45, 0.28, 0.00];
         case 'done'
             app.lbl_status_top.BackgroundColor = [0.85, 0.95, 0.85];
             app.lbl_status_top.FontColor       = [0.10, 0.35, 0.10];
@@ -490,6 +573,206 @@ function on_survival_toggle(fig)
         update_metrics_plots_and_banner(app);
         update_results_tab(app);
     end
+end
+
+function on_baseline_changed(src, fig)
+    app = fig.UserData;
+    val = str2double(src.Value);
+    if ~isnan(val)
+        app.baseline_run_id = val;
+        app = update_comparison_tab(app);
+        fig.UserData = app;
+    end
+end
+
+function on_set_baseline_clicked(fig)
+    app = fig.UserData;
+    if ~isempty(app.run_history)
+        app.baseline_run_id = app.run_history(end).run_id;
+        app = update_comparison_tab(app);
+        fig.UserData = app;
+    end
+end
+
+function on_clear_history_clicked(fig)
+    app = fig.UserData;
+    app.run_history     = struct([]);
+    app.next_run_id     = 1;
+    app.baseline_run_id = [];
+    app = update_comparison_tab(app);
+    set_status(app, 'Run history cleared.', 'ready');
+    fig.UserData = app;
+end
+
+function on_export_csv_clicked(fig)
+    app = fig.UserData;
+    if isempty(app.run_history)
+        uialert(fig, 'No simulation runs to export yet.', 'Export CSV');
+        return;
+    end
+
+    [file, path] = uiputfile('reentry_comparison.csv', 'Export Comparative Runs to CSV');
+    if isequal(file, 0)
+        return;
+    end
+
+    try
+        hist = app.run_history(:);
+        analysis = analyze_run_comparison(hist, app.baseline_run_id);
+
+        T = table( ...
+            [hist.run_id]', ...
+            {hist.case_label}', ...
+            analysis.row_changed, ...
+            [hist.N_RUNS]', ...
+            [hist.sigma_P_pct]', ...
+            [hist.sigma_g0_deg]', ...
+            [hist.h0_km]', ...
+            [hist.v0]', ...
+            [hist.gamma0_deg]', ...
+            [hist.m]', ...
+            [hist.S]', ...
+            [hist.CD]', ...
+            [hist.CL]', ...
+            [hist.sigma_deg]', ...
+            [hist.has_bank_sched]', ...
+            [hist.mean_g]', ...
+            [hist.std_g]', ...
+            [hist.max_g]', ...
+            analysis.row_dg_pct, ...
+            [hist.mean_T_C]', ...
+            [hist.std_T_C]', ...
+            [hist.max_T_C]', ...
+            analysis.row_dTC_pct, ...
+            analysis.row_dTK_pct, ...
+            [hist.mean_q_dot]', ...
+            [hist.mean_Q]', ...
+            analysis.row_dQ_pct, ...
+            [hist.mean_t_end]', ...
+            [hist.hit_cutoff]', ...
+            'VariableNames', { ...
+                'RunID', 'Case', 'ChangedVsBaseline', 'N_RUNS', ...
+                'SigmaP_pct', 'SigmaG0_deg', 'h0_km', 'v0_ms', 'gamma0_deg', ...
+                'm_kg', 'S_m2', 'CD', 'CL', 'sigma_deg', 'HasBankSchedule', ...
+                'PeakG_Mean', 'PeakG_SD', 'PeakG_Max', 'DeltaG_pct', ...
+                'PeakT_C_Mean', 'PeakT_C_SD', 'PeakT_C_Max', 'DeltaT_C_pct', 'DeltaT_K_pct', ...
+                'PeakHeatFlux_Wcm2', 'TotalHeatLoad_MJm2', 'DeltaQ_pct', ...
+                'MeanEndTime_s', 'RunsReached10km'});
+
+        writetable(T, fullfile(path, file));
+        set_status(app, sprintf('Exported %d run(s) to %s.', numel(hist), file), 'done');
+    catch ME
+        uialert(fig, ['CSV export failed: ' ME.message], 'Export Error');
+    end
+end
+
+function set_sweep_busy(app, is_busy)
+    if is_busy
+        val = 'off';
+    else
+        val = 'on';
+    end
+    ctrls = {app.btn_sweep, app.btn_run, app.btn_reset, ...
+             app.btn_clear_hist, app.btn_export_csv, ...
+             app.btn_set_base, app.dd_baseline, app.dd_case};
+    for k = 1:numel(ctrls)
+        ctrls{k}.Enable = val;
+    end
+    if ~is_busy && isempty(app.run_history)
+        app.dd_baseline.Enable    = 'off';
+        app.btn_set_base.Enable   = 'off';
+        app.btn_export_csv.Enable = 'off';
+    end
+end
+
+function on_run_sweep_clicked(fig)
+% Runs the active case's nominal parameters plus -10% / +10% OAT sweeps
+% deterministically (N = 1, sigma_P = 0, sigma_g0 = 0) and updates Run Comparison.
+    app = fig.UserData;
+    case_cfg       = app.cases(app.case_idx);
+    nom_params     = case_cfg.params;
+    sweep_frac     = 0.10;
+    has_bank_sched = isfield(nom_params, 'bank_time') && isfield(nom_params, 'bank_angle');
+
+    sweep_fields   = {'h0', 'v0', 'gamma0', 'm', 'S', 'CD', 'CL', 'sigma'};
+    jobs           = struct('label', {'Nominal'}, 'params', {nom_params});
+    skipped_labels = {};
+
+    for k = 1:numel(sweep_fields)
+        fld = sweep_fields{k};
+        is_hidden = any(strcmp(case_cfg.hidden_params, fld)) || ...
+                    (strcmp(fld, 'sigma') && has_bank_sched);
+        if is_hidden
+            if strcmp(fld, 'sigma') && has_bank_sched
+                skipped_labels{end + 1} = 'sigma (bank schedule)'; %#ok<AGROW>
+            end
+            continue;
+        end
+
+        nom_val = nom_params.(fld);
+        if abs(nom_val) <= 1e-9
+            skipped_labels{end + 1} = sprintf('%s (= 0)', fld); %#ok<AGROW>
+            continue;
+        end
+
+        p_low = nom_params;
+        p_low.(fld) = nom_val * (1 - sweep_frac);
+        jobs(end + 1) = struct('label', sprintf('%s -10%%', fld), 'params', p_low); %#ok<AGROW>
+
+        p_high = nom_params;
+        p_high.(fld) = nom_val * (1 + sweep_frac);
+        jobs(end + 1) = struct('label', sprintf('%s +10%%', fld), 'params', p_high); %#ok<AGROW>
+    end
+
+    n_total = numel(jobs);
+    n_cutoff_warn = 0;
+
+    set_sweep_busy(app, true);
+    app.tg.SelectedTab = app.tab_compare;
+
+    try
+        for j = 1:n_total
+            p_run = jobs(j).params;
+            set_status(app, sprintf('Sweep %d/%d: %s...', j, n_total, jobs(j).label), 'running');
+            drawnow('nocallbacks');
+
+            sim = run_monte_carlo(p_run, p_run.h0, p_run.v0, p_run.gamma0, ...
+                                  1, 0, 0, app.defaults.tspan, app.defaults.options);
+            metrics = evaluate_metrics(sim, p_run, 1, case_cfg);
+
+            app = record_run_history(app, p_run, 1, 0, 0, sim, metrics, case_cfg);
+            if j == 1
+                app.baseline_run_id = app.run_history(end).run_id;
+            end
+            if nnz(sim.hit_cutoff) < 1
+                n_cutoff_warn = n_cutoff_warn + 1;
+            end
+        end
+
+        app = update_comparison_tab(app);
+        set_sweep_busy(app, false);
+
+        skipped_note = '';
+        if ~isempty(skipped_labels)
+            skipped_note = [' (skipped ' strjoin(skipped_labels, ', ') ')'];
+        end
+        if n_cutoff_warn > 0
+            set_status(app, sprintf('±10%% sweep done (%d runs, %s)%s — Warning: %d run(s) missed 10 km cutoff.', ...
+                       n_total, case_cfg.label, skipped_note, n_cutoff_warn), 'warning');
+        else
+            set_status(app, sprintf('±10%% sweep done (%d runs, %s)%s.', ...
+                       n_total, case_cfg.label, skipped_note), 'done');
+        end
+    catch ME
+        if ~isempty(app.run_history)
+            app = update_comparison_tab(app);
+        end
+        set_sweep_busy(app, false);
+        set_status(app, ['Sweep error: ' ME.message], 'error');
+        uialert(fig, ['±10% sweep failed: ' ME.message], 'Sweep Error');
+    end
+
+    fig.UserData = app;
 end
 
 function load_case(fig, idx)
@@ -617,6 +900,7 @@ function app = update_visible_tabs(app, case_cfg)
     app.tab_metrics.Parent = [];
     app.tab_traj.Parent    = [];
     app.tab_results.Parent = [];
+    app.tab_compare.Parent = [];
 
     if case_cfg.has_eval
         app.tab_eval.Title  = case_cfg.eval_tab_title;
@@ -625,6 +909,7 @@ function app = update_visible_tabs(app, case_cfg)
     app.tab_metrics.Parent = app.tg;
     app.tab_traj.Parent    = app.tg;
     app.tab_results.Parent = app.tg;
+    app.tab_compare.Parent = app.tg;
 
     app.tg.SelectedTab = app.tg.Children(1);
 end
@@ -726,11 +1011,20 @@ function run_simulation_and_update(fig)
         app.last_sigma_g0 = sigma_g0;
         app.last_case_cfg = case_cfg;
 
+        app = record_run_history(app, selected_params, N_RUNS, sigma_P, sigma_g0, sim, metrics, case_cfg);
+
         plot_trajectories(app, sim, N_RUNS);
         update_metrics_plots_and_banner(app);
         update_results_tab(app);
+        app = update_comparison_tab(app);
 
-        set_status(app, sprintf('Done (%d runs).', N_RUNS), 'done');
+        n_cut = nnz(sim.hit_cutoff);
+        if n_cut < N_RUNS
+            set_status(app, sprintf('Done (%d runs) — Warning: %d/%d did not reach 10 km cutoff.', ...
+                       N_RUNS, N_RUNS - n_cut, N_RUNS), 'warning');
+        else
+            set_status(app, sprintf('Done (%d runs).', N_RUNS), 'done');
+        end
     catch ME
         set_status(app, ['Error: ' ME.message], 'error');
         app.txt_results.Value = {'Simulation error:'; ME.message};
@@ -751,6 +1045,7 @@ function sim = run_monte_carlo(selected_params, h0, v0, gamma0, ...
     g_load_all = cell(N_RUNS, 1);
     t_end      = zeros(N_RUNS, 1);    % Store total descent time for stats
     P0_all     = zeros(N_RUNS, 1);    % Store stochastic sea-level pressure for metrics
+    hit_cutoff = false(N_RUNS, 1);    % Track whether each run reached h_stop
 
     %% Run Monte Carlo Simulations
 
@@ -768,8 +1063,8 @@ function sim = run_monte_carlo(selected_params, h0, v0, gamma0, ...
 
         y0 = initial_state(params, h0, v0, gamma0_stoch);
 
-        % Solve ODEs for this realization
-        [t, y] = ode45(@(t, y) reentry_odes_stoch(t, y, params), tspan, y0, options);
+        % Solve ODEs for this realization and capture terminal event flag
+        [t, y, ~, ~, ie] = ode45(@(t, y) reentry_odes_stoch(t, y, params), tspan, y0, options);
 
         t_all{run}      = t;
         h_all{run}      = y(:, 1) / 1e3;
@@ -779,6 +1074,7 @@ function sim = run_monte_carlo(selected_params, h0, v0, gamma0, ...
 
         t_end(run)      = t(end);
         P0_all(run)     = params.P0_stoch;
+        hit_cutoff(run) = ~isempty(ie);
     end
 
     sim.t_all      = t_all;
@@ -788,6 +1084,7 @@ function sim = run_monte_carlo(selected_params, h0, v0, gamma0, ...
     sim.g_load_all = g_load_all;
     sim.t_end      = t_end;
     sim.P0_all     = P0_all;
+    sim.hit_cutoff = hit_cutoff;
 end
 
 function metrics = evaluate_metrics(sim, selected_params, N_RUNS, case_cfg)
@@ -1052,16 +1349,19 @@ end
 
 function update_results_tab(app)
     m      = app.last_metrics;
+    sim    = app.last_sim;
     N_RUNS = app.last_N_RUNS;
     lim    = survival_limits();
+    n_cut  = nnz(sim.hit_cutoff);
 
     lines = {
         sprintf('=== Selected Case: %s ===', app.last_case_cfg.label)
         sprintf('Atmospheric Pressure SD: %.2f %%  |  Entry Angle SD: %.3f deg', ...
                 app.last_sigma_P * 100, rad2deg(app.last_sigma_g0))
+        sprintf('Altitude Cutoff (10 km): %d / %d runs reached', n_cut, N_RUNS)
         ''
         sprintf('=== Monte Carlo Re-entry Evaluation Metrics (%d Runs) ===', N_RUNS)
-        sprintf('Peak G-Force:          Mean = %.2f g  | SD = %.2f g  | Range = [%.2f, %.2f] g', ...
+        sprintf('Peak G-Force:          Mean = %.4f g  | SD = %.4f g  | Range = [%.4f, %.4f] g', ...
                 mean(m.max_g), std(m.max_g), min(m.max_g), max(m.max_g))
         sprintf('Peak Surface Temp:     Mean = %.1f C | SD = %.1f C | Range = [%.1f, %.1f] C', ...
                 mean(m.max_T_C), std(m.max_T_C), min(m.max_T_C), max(m.max_T_C))
@@ -1435,6 +1735,510 @@ function eval_lines = evaluate_sts5(sim, metrics, N_RUNS, sigma_P, sigma_g0, tab
     t_max_all = max([max(peak_T), peak_T_NASA, T_limit_C]) * 1.08;
     ylim(ax3, [t_min_all, t_max_all]);
     grid(ax3, 'on');
+end
+
+%% Run Comparison & Sensitivity Analysis
+
+function defs = comparison_param_defs()
+% Parameters tracked for run-to-run diffs and OAT sensitivity ranking.
+    defs = struct( ...
+        'field',       {'h0_km', 'v0', 'gamma0_deg', 'm', 'S', 'CD', 'CL', 'sigma_deg', ...
+                        'sigma_P_pct', 'sigma_g0_deg', 'N_RUNS'}, ...
+        'short',       {'h0', 'v0', 'gamma0', 'm', 'S', 'CD', 'CL', 'sigma', ...
+                        'sigma_P', 'sigma_g0', 'N'}, ...
+        'label',       {'Altitude (h0)', 'Velocity (v0)', 'Entry Angle (gamma0)', ...
+                        'Mass (m)', 'Area (S)', 'Drag Coeff (CD)', 'Lift Coeff (CL)', ...
+                        'Bank Angle (sigma)', 'Pressure Noise (sigma_P)', ...
+                        'Angle Noise (sigma_g0)', 'MC Runs (N)'}, ...
+        'fmt',         {'%.2f km', '%.1f m/s', '%.3f deg', '%.1f kg', '%.2f m^2', ...
+                        '%.4f', '%.4f', '%.1f deg', '%.1f%%', '%.2f deg', '%d'}, ...
+        'is_physical', {true, true, true, true, true, true, true, true, ...
+                        false, false, false} ...
+    );
+end
+
+function app = record_run_history(app, selected_params, N_RUNS, sigma_P, sigma_g0, sim, metrics, case_cfg)
+% Appends a summary record of the completed simulation to the session history.
+    has_bank_sched = isfield(selected_params, 'bank_time') && isfield(selected_params, 'bank_angle');
+    if has_bank_sched
+        sigma_deg = NaN;
+    else
+        sigma_deg = rad2deg(selected_params.sigma);
+    end
+
+    rec = struct( ...
+        'run_id',         app.next_run_id, ...
+        'case_id',        case_cfg.id, ...
+        'case_label',     case_cfg.label, ...
+        'h0_km',          selected_params.h0 / 1e3, ...
+        'v0',             selected_params.v0, ...
+        'gamma0_deg',     rad2deg(selected_params.gamma0), ...
+        'm',              selected_params.m, ...
+        'S',              selected_params.S, ...
+        'CD',             selected_params.CD, ...
+        'CL',             selected_params.CL, ...
+        'has_bank_sched', has_bank_sched, ...
+        'sigma_deg',      sigma_deg, ...
+        'sigma_P_pct',    sigma_P * 100, ...
+        'sigma_g0_deg',   rad2deg(sigma_g0), ...
+        'N_RUNS',         N_RUNS, ...
+        'mean_g',         mean(metrics.max_g), ...
+        'std_g',          std(metrics.max_g), ...
+        'max_g',          max(metrics.max_g), ...
+        'mean_T_C',       mean(metrics.max_T_C), ...
+        'std_T_C',        std(metrics.max_T_C), ...
+        'max_T_C',        max(metrics.max_T_C), ...
+        'mean_q_dot',     mean(metrics.max_q_dot), ...
+        'mean_Q',         mean(metrics.total_Q), ...
+        'mean_t_end',     mean(sim.t_end), ...
+        'hit_cutoff',     nnz(sim.hit_cutoff) ...
+    );
+
+    if isempty(app.run_history)
+        app.run_history = rec;
+    else
+        app.run_history(end + 1) = rec;
+    end
+
+    if isempty(app.baseline_run_id)
+        app.baseline_run_id = rec.run_id;
+    end
+    app.next_run_id = app.next_run_id + 1;
+end
+
+function analysis = analyze_run_comparison(hist, baseline_id)
+% Compares all saved runs to the baseline and ranks OAT physical parameters.
+    n = numel(hist);
+    defs = comparison_param_defs();
+    n_defs = numel(defs);
+
+    base_idx = find([hist.run_id] == baseline_id, 1);
+    if isempty(base_idx)
+        base_idx = 1;
+    end
+    base = hist(base_idx);
+    base_T_K = base.mean_T_C + 273.15;
+
+    row_changed = cell(n, 1);
+    row_dg_pct  = NaN(n, 1);
+    row_dTC_pct = NaN(n, 1);
+    row_dTK_pct = NaN(n, 1);
+    row_dQ_pct  = NaN(n, 1);
+
+    oat_groups   = cell(n_defs, 1);
+    n_oat        = 0;
+    n_multi      = 0;
+    n_dup        = 0;
+    n_nonphys    = 0;
+    n_other_case = 0;
+
+    for k = 1:n
+        r = hist(k);
+        if ~strcmp(r.case_id, base.case_id)
+            row_changed{k} = 'Diff. Case';
+            n_other_case = n_other_case + 1;
+            continue;
+        end
+
+        % Output percentage changes relative to baseline
+        row_dg_pct(k)  = safe_pct_change(r.mean_g, base.mean_g);
+        row_dTC_pct(k) = safe_pct_change(r.mean_T_C, base.mean_T_C);
+        row_dTK_pct(k) = safe_pct_change(r.mean_T_C + 273.15, base_T_K);
+        row_dQ_pct(k)  = safe_pct_change(r.mean_Q, base.mean_Q);
+
+        if k == base_idx
+            row_changed{k} = 'BASELINE';
+            continue;
+        end
+
+        changed_idx = [];
+        for p = 1:n_defs
+            f = defs(p).field;
+            if strcmp(f, 'sigma_deg') && (base.has_bank_sched || r.has_bank_sched)
+                continue;
+            end
+            if strcmp(f, 'N_RUNS') && ...
+                    base.sigma_P_pct == 0 && base.sigma_g0_deg == 0 && ...
+                    r.sigma_P_pct == 0 && r.sigma_g0_deg == 0
+                continue;
+            end
+            vb = base.(f);
+            vr = r.(f);
+            tol = max(1e-9, 1e-6 * max(1, abs(vb)));
+            if abs(vr - vb) > tol
+                changed_idx(end + 1) = p; %#ok<AGROW>
+            end
+        end
+
+        if isempty(changed_idx)
+            row_changed{k} = 'Same as Baseline';
+            n_dup = n_dup + 1;
+        elseif numel(changed_idx) > 1
+            row_changed{k} = ['Multiple: ' strjoin({defs(changed_idx).short}, ', ')];
+            n_multi = n_multi + 1;
+        else
+            p = changed_idx(1);
+            def = defs(p);
+            vb = base.(def.field);
+            vr = r.(def.field);
+            if abs(vb) > 1e-9
+                pct_in = (vr - vb) / vb * 100;
+                row_changed{k} = sprintf('%s (%+.1f%%: %s)', def.short, pct_in, sprintf(def.fmt, vr));
+            else
+                row_changed{k} = sprintf('%s (%+.3g: %s)', def.short, vr - vb, sprintf(def.fmt, vr));
+            end
+
+            if def.is_physical
+                oat_groups{p}(end + 1) = k;
+                n_oat = n_oat + 1;
+            else
+                n_nonphys = n_nonphys + 1;
+            end
+        end
+    end
+
+    % Build one ranked row per physical parameter with OAT runs
+    sig_rows = struct([]);
+    for p = 1:n_defs
+        idxs = oat_groups{p};
+        if isempty(idxs)
+            continue;
+        end
+        def = defs(p);
+        vb = base.(def.field);
+        vals = arrayfun(@(k) hist(k).(def.field), idxs);
+
+        dg_vals  = abs(row_dg_pct(idxs));
+        dTC_vals = abs(row_dTC_pct(idxs));
+        dTK_vals = abs(row_dTK_pct(idxs));
+        dQ_vals  = abs(row_dQ_pct(idxs));
+
+        max_dg  = safe_max(dg_vals);
+        max_dTC = safe_max(dTC_vals);
+        max_dTK = safe_max(dTK_vals);
+        max_dQ  = safe_max(dQ_vals);
+        raw_max = safe_max([max_dg, max_dTC]);
+        n_warn  = sum(arrayfun(@(k) hist(k).hit_cutoff < hist(k).N_RUNS, idxs));
+
+        if abs(vb) > 1e-9
+            has_pct = true;
+            pct_ins = (vals(:) - vb) / vb * 100;
+            if numel(pct_ins) == 1
+                range_str = sprintf('%+.1f%%', pct_ins(1));
+            else
+                range_str = sprintf('%+.1f%% to %+.1f%%', min(pct_ins), max(pct_ins));
+            end
+            sens_g = safe_max(dg_vals(:) ./ abs(pct_ins));
+            sens_T = safe_max(dTC_vals(:) ./ abs(pct_ins));
+            score  = safe_max([sens_g, sens_T]);
+            if isnan(score)
+                rating = 'N/A';
+            elseif score >= 0.50
+                rating = 'High';
+            elseif score >= 0.10
+                rating = 'Moderate';
+            else
+                rating = 'Low';
+            end
+        else
+            has_pct = false;
+            deltas = vals(:) - vb;
+            if numel(deltas) == 1
+                range_str = sprintf('%+.3g (from 0)', deltas(1));
+            else
+                range_str = sprintf('%+.3g to %+.3g', min(deltas), max(deltas));
+            end
+            sens_g = NaN;
+            sens_T = NaN;
+            score  = NaN;
+            if isnan(raw_max)
+                rating = 'N/A';
+            elseif raw_max >= 5.0
+                rating = 'High';
+            elseif raw_max >= 1.0
+                rating = 'Moderate';
+            else
+                rating = 'Low';
+            end
+        end
+
+        sr = struct( ...
+            'label',     def.label, ...
+            'n_runs',    numel(idxs), ...
+            'range_str', range_str, ...
+            'max_dg',    max_dg, ...
+            'max_dTC',   max_dTC, ...
+            'max_dTK',   max_dTK, ...
+            'max_dQ',    max_dQ, ...
+            'sens_g',    sens_g, ...
+            'sens_T',    sens_T, ...
+            'score',     score, ...
+            'raw_max',   raw_max, ...
+            'has_pct',   has_pct, ...
+            'rating',    rating, ...
+            'n_warn',    n_warn ...
+        );
+
+        if isempty(sig_rows)
+            sig_rows = sr;
+        else
+            sig_rows(end + 1) = sr; %#ok<AGROW>
+        end
+    end
+
+    if ~isempty(sig_rows)
+        has_sc = [sig_rows.has_pct]';
+        sc_vals = [sig_rows.score]';
+        sc_vals(isnan(sc_vals)) = 0;
+        raw_vals = [sig_rows.raw_max]';
+        raw_vals(isnan(raw_vals)) = 0;
+        [~, ord] = sortrows([-double(has_sc), -sc_vals, -raw_vals]);
+        sig_rows = sig_rows(ord);
+    end
+
+    analysis.baseline     = base;
+    analysis.baseline_idx = base_idx;
+    analysis.row_changed  = row_changed;
+    analysis.row_dg_pct   = row_dg_pct;
+    analysis.row_dTC_pct  = row_dTC_pct;
+    analysis.row_dTK_pct  = row_dTK_pct;
+    analysis.row_dQ_pct   = row_dQ_pct;
+    analysis.sig_rows     = sig_rows;
+    analysis.n_oat        = n_oat;
+    analysis.n_multi      = n_multi;
+    analysis.n_dup        = n_dup;
+    analysis.n_nonphys    = n_nonphys;
+    analysis.n_other_case = n_other_case;
+end
+
+function app = update_comparison_tab(app)
+% Refreshes dropdown, summary banner, comparative table, and significance ranking.
+    hist = app.run_history;
+
+    if isempty(hist)
+        app.dd_baseline.Items   = {'(No runs yet)'};
+        app.dd_baseline.ItemsData = {''};
+        app.dd_baseline.Value   = '';
+        app.dd_baseline.Enable  = 'off';
+        app.btn_set_base.Enable = 'off';
+        app.btn_export_csv.Enable = 'off';
+
+        app.tbl_compare.Data = cell(0, 14);
+        app.tbl_sig.Data     = cell(0, 13);
+        removeStyle(app.tbl_compare);
+        removeStyle(app.tbl_sig);
+
+        app.lbl_cmp_summary.Text = 'History cleared. Click Run Simulation to start saving runs.';
+        app.lbl_cmp_summary.BackgroundColor = [0.92, 0.94, 0.96];
+        app.lbl_cmp_summary.FontColor       = [0.15, 0.20, 0.25];
+        app.lbl_cmp_note.Text = '';
+        return;
+    end
+
+    n = numel(hist);
+    analysis = analyze_run_comparison(hist, app.baseline_run_id);
+    app.baseline_run_id = analysis.baseline.run_id;
+
+    % Update baseline selector dropdown
+    dd_items = cell(1, n);
+    dd_data  = cell(1, n);
+    for k = 1:n
+        r = hist(k);
+        dd_items{k} = sprintf('#%d %s (sP=%.1f%%, h0=%.1f, v0=%.0f, g0=%.2f, m=%.0f)', ...
+                              r.run_id, r.case_label, r.sigma_P_pct, r.h0_km, r.v0, r.gamma0_deg, r.m);
+        dd_data{k}  = sprintf('%d', r.run_id);
+    end
+    app.dd_baseline.Items     = dd_items;
+    app.dd_baseline.ItemsData = dd_data;
+    app.dd_baseline.Value     = sprintf('%d', app.baseline_run_id);
+    app.dd_baseline.Enable    = 'on';
+    app.btn_set_base.Enable   = 'on';
+    app.btn_export_csv.Enable = 'on';
+
+    % Populate Comparative Run History table
+    cmp_data = cell(n, 14);
+    any_cutoff_warn = false;
+    for k = 1:n
+        r = hist(k);
+        if r.hit_cutoff < r.N_RUNS
+            cutoff_str = sprintf('WARN (%d/%d)', r.hit_cutoff, r.N_RUNS);
+            any_cutoff_warn = true;
+        else
+            cutoff_str = sprintf('OK (%d/%d)', r.hit_cutoff, r.N_RUNS);
+        end
+
+        cmp_data(k, :) = { ...
+            sprintf('#%d', r.run_id), ...
+            r.case_label, ...
+            analysis.row_changed{k}, ...
+            sprintf('%.1f%% / %.2f°', r.sigma_P_pct, r.sigma_g0_deg), ...
+            sprintf('%.4f g', r.mean_g), ...
+            fmt_signed_pct(analysis.row_dg_pct(k)), ...
+            sprintf('%.1f C', r.mean_T_C), ...
+            fmt_signed_pct(analysis.row_dTC_pct(k)), ...
+            fmt_signed_pct(analysis.row_dTK_pct(k)), ...
+            sprintf('%.2f', r.mean_q_dot), ...
+            sprintf('%.1f', r.mean_Q), ...
+            fmt_signed_pct(analysis.row_dQ_pct(k)), ...
+            sprintf('%.1f', r.mean_t_end), ...
+            cutoff_str};
+    end
+    app.tbl_compare.Data = cmp_data;
+
+    removeStyle(app.tbl_compare);
+    s_base = uistyle('BackgroundColor', [0.88, 0.93, 1.00]);
+    s_warn = uistyle('BackgroundColor', [1.00, 0.92, 0.78], 'FontColor', [0.45, 0.25, 0.00]);
+    addStyle(app.tbl_compare, s_base, 'row', analysis.baseline_idx);
+    for k = 1:n
+        if hist(k).hit_cutoff < hist(k).N_RUNS
+            addStyle(app.tbl_compare, s_warn, 'cell', [k, 14]);
+        end
+    end
+
+    % Populate Parameter Significance Ranking table
+    sig_rows = analysis.sig_rows;
+    if isempty(sig_rows)
+        app.tbl_sig.Data = cell(0, 13);
+        removeStyle(app.tbl_sig);
+    else
+        ns = numel(sig_rows);
+        sig_data = cell(ns, 13);
+        for k = 1:ns
+            sr = sig_rows(k);
+            if sr.n_warn > 0
+                cflag = sprintf('WARN (%d)', sr.n_warn);
+            else
+                cflag = 'OK';
+            end
+            sig_data(k, :) = { ...
+                sprintf('%d', k), ...
+                sr.label, ...
+                sprintf('%d', sr.n_runs), ...
+                sr.range_str, ...
+                fmt_abs_pct(sr.max_dg), ...
+                fmt_abs_pct(sr.max_dTC), ...
+                fmt_abs_pct(sr.max_dTK), ...
+                fmt_abs_pct(sr.max_dQ), ...
+                fmt_num_or_dash(sr.sens_g, '%.3f'), ...
+                fmt_num_or_dash(sr.sens_T, '%.3f'), ...
+                fmt_num_or_dash(sr.score, '%.3f'), ...
+                sr.rating, ...
+                cflag};
+        end
+        app.tbl_sig.Data = sig_data;
+
+        removeStyle(app.tbl_sig);
+        s_high = uistyle('BackgroundColor', [0.98, 0.87, 0.87]);
+        s_mod  = uistyle('BackgroundColor', [1.00, 0.95, 0.82]);
+        s_low  = uistyle('BackgroundColor', [0.90, 0.96, 0.90]);
+        for k = 1:ns
+            switch sig_rows(k).rating
+                case 'High'
+                    addStyle(app.tbl_sig, s_high, 'row', k);
+                case 'Moderate'
+                    addStyle(app.tbl_sig, s_mod, 'row', k);
+                otherwise
+                    addStyle(app.tbl_sig, s_low, 'row', k);
+            end
+            if sig_rows(k).n_warn > 0
+                addStyle(app.tbl_sig, s_warn, 'cell', [k, 13]);
+            end
+        end
+    end
+
+    % Update summary banner
+    base = analysis.baseline;
+    base_is_noisy = (base.sigma_P_pct > 0) || (base.sigma_g0_deg > 0);
+    if isempty(sig_rows)
+        msg = sprintf('Baseline: #%d (%s). No single-parameter runs yet — change one slider at a time and click Run Simulation.', ...
+                      base.run_id, base.case_label);
+        if base_is_noisy
+            msg = [msg sprintf('  [Note: baseline has noise sP=%.1f%%, sg0=%.2f°; set to 0 for deterministic sensitivity.]', ...
+                               base.sigma_P_pct, base.sigma_g0_deg)];
+        end
+    else
+        [best_g, ig] = max([sig_rows.max_dg]);
+        [best_T, iT] = max([sig_rows.max_dTC]);
+        if isnan(sig_rows(ig).sens_g)
+            g_part = sprintf('%s (max |Δ|=%.2f%%)', sig_rows(ig).label, best_g);
+        else
+            g_part = sprintf('%s (max |Δ|=%.2f%%, |S|=%.2f)', sig_rows(ig).label, best_g, sig_rows(ig).sens_g);
+        end
+        if isnan(sig_rows(iT).sens_T)
+            t_part = sprintf('%s (max |Δ|=%.2f%% C)', sig_rows(iT).label, best_T);
+        else
+            t_part = sprintf('%s (max |Δ|=%.2f%% C / %.2f%% K, |S|=%.2f)', ...
+                             sig_rows(iT).label, best_T, sig_rows(iT).max_dTK, sig_rows(iT).sens_T);
+        end
+        msg = sprintf('Most Significant — Peak G: %s  |  Peak Temp: %s', g_part, t_part);
+        if base_is_noisy
+            msg = [msg '  [Noisy baseline]'];
+        end
+    end
+
+    if any_cutoff_warn
+        msg = [msg '  [Cutoff warning: check 10 km column]'];
+    end
+
+    app.lbl_cmp_summary.Text = msg;
+    if any_cutoff_warn || base_is_noisy
+        app.lbl_cmp_summary.BackgroundColor = [1.00, 0.94, 0.80];
+        app.lbl_cmp_summary.FontColor       = [0.45, 0.28, 0.00];
+    elseif isempty(sig_rows)
+        app.lbl_cmp_summary.BackgroundColor = [0.92, 0.94, 0.96];
+        app.lbl_cmp_summary.FontColor       = [0.15, 0.20, 0.25];
+    else
+        app.lbl_cmp_summary.BackgroundColor = [0.85, 0.95, 0.85];
+        app.lbl_cmp_summary.FontColor       = [0.10, 0.35, 0.10];
+    end
+
+    % Footnote explaining thresholds & excluded runs
+    app.lbl_cmp_note.Text = sprintf( ...
+        ['|S| = max(|%%ΔOutput / %%ΔInput|); Rating: High >= 0.50, Moderate >= 0.10, Low < 0.10 ' ...
+         '(equivalent to >=5%% / >=1%% / <1%% output change for ±10%% sweeps; zero-nominal uses raw %%Δ).   ' ...
+         'Included OAT: %d  |  Excluded: %d multi-param, %d duplicate, %d noise/N, %d other case.'], ...
+        analysis.n_oat, analysis.n_multi, analysis.n_dup, analysis.n_nonphys, analysis.n_other_case);
+end
+
+function pct = safe_pct_change(val, base_val)
+    if abs(base_val) > 1e-12
+        pct = (val - base_val) / base_val * 100;
+    else
+        pct = NaN;
+    end
+end
+
+function m = safe_max(x)
+    x = x(~isnan(x));
+    if isempty(x)
+        m = NaN;
+    else
+        m = max(x);
+    end
+end
+
+function s = fmt_signed_pct(val)
+    if isnan(val)
+        s = '—';
+    else
+        s = sprintf('%+.2f%%', val);
+    end
+end
+
+function s = fmt_abs_pct(val)
+    if isnan(val)
+        s = '—';
+    else
+        s = sprintf('%.2f%%', val);
+    end
+end
+
+function s = fmt_num_or_dash(val, fmt)
+    if isnan(val)
+        s = 'N/A';
+    else
+        s = sprintf(fmt, val);
+    end
 end
 
 %% Functions
